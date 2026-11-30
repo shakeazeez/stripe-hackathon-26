@@ -35,6 +35,9 @@ jobs:
         working-directory: backend
       - run: python -m ruff check .
         working-directory: backend
+      - run: python -c "from main import app; assert app.title == 'TutorMatch AI'"
+        working-directory: backend
+      - run: python -c "import pathlib,tomllib; tomllib.loads(pathlib.Path('vercel.toml').read_text())"
       - run: python -m pytest -q
         working-directory: backend
 

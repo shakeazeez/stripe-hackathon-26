@@ -2,7 +2,7 @@
 
 import argparse
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from io import BytesIO
 from uuid import UUID, uuid5
 
 from reportlab.lib.pagesizes import A4
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import DEMO_NAMESPACE
 from app.core.config import get_settings
+from app.core.storage import artifact_storage
 from app.db.base import Base
 from app.db.models import (
     Availability,
@@ -36,9 +37,10 @@ def stable_id(name: str) -> UUID:
     return uuid5(DATA_NAMESPACE, name)
 
 
-def _sample_pdf(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    canvas = Canvas(str(path), pagesize=A4)
+def sample_pdf_bytes() -> bytes:
+    """Return the original demo sample as an in-memory PDF for any storage backend."""
+    output = BytesIO()
+    canvas = Canvas(output, pagesize=A4)
     canvas.setTitle("TutorMatch original demo sample")
     canvas.setFont("Helvetica-Bold", 18)
     canvas.drawString(72, 770, "Primary 5 Mathematics - original demo sample")
@@ -49,11 +51,20 @@ def _sample_pdf(path: Path) -> None:
         72, 630, "Fictional original content for TutorMatch AI. No school affiliation."
     )
     canvas.save()
+    return output.getvalue()
+
+
+def seed_artifacts() -> None:
+    """Idempotently provision the private bucket/directory and original sample PDF."""
+    storage = artifact_storage(get_settings())
+    storage.ensure_bucket()
+    storage.put("papers/p5-math-demo.pdf", sample_pdf_bytes())
 
 
 def seed_demo(session: Session) -> None:
     """Insert representative content without claiming complete curriculum coverage."""
     if session.scalar(select(User.id).where(User.auth_subject == "demo:parent")):
+        seed_artifacts()
         return
     users = [
         User(
@@ -334,8 +345,7 @@ def seed_demo(session: Session) -> None:
         )
     )
     session.commit()
-    settings = get_settings()
-    _sample_pdf(Path(settings.artifact_directory) / "papers/p5-math-demo.pdf")
+    seed_artifacts()
 
 
 def main() -> None:

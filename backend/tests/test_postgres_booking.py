@@ -7,6 +7,9 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
+from app.db import models  # noqa: F401 - populate metadata for the RLS assertion
+from app.db.base import Base
+
 
 def test_postgres_exclusion_constraint_rejects_overlap() -> None:
     """Prove the database, not only application code, rejects concurrent-style overlap."""
@@ -62,3 +65,21 @@ def test_postgres_exclusion_constraint_rejects_overlap() -> None:
                 },
             )
         transaction.rollback()
+
+
+def test_postgres_application_tables_enable_deny_by_default_rls() -> None:
+    """Supabase's exposed public schema must not bypass the FastAPI boundary."""
+    url = os.environ.get("POSTGRES_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("POSTGRES_TEST_DATABASE_URL is required for the PostgreSQL RLS gate")
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        enabled = set(
+            connection.scalars(
+                text(
+                    "SELECT relname FROM pg_class "
+                    "WHERE relnamespace = 'public'::regnamespace AND relrowsecurity"
+                )
+            )
+        )
+    assert set(Base.metadata.tables) <= enabled

@@ -4,7 +4,6 @@ const developmentScriptPolicy = process.env.NODE_ENV === "development" ? " 'unsa
 const developmentConnectPolicy = process.env.NODE_ENV === "development" ? " ws://127.0.0.1:3000" : "";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
   allowedDevOrigins: ["127.0.0.1"],
   async headers() {
     return [

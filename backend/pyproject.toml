@@ -12,3 +12,6 @@ ignore = ["S101", "B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
+
+[tool.vercel]
+entrypoint = "main:app"

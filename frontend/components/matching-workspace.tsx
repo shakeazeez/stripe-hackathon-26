@@ -6,7 +6,7 @@ type Catalogue = { readonly levels: ReadonlyArray<{ id: string; label: string }>
 type Match = { readonly tutor_id: string; readonly public_alias: string; readonly rate_cents: number; readonly compatibility_score: number; readonly priority_boost: number; readonly priority_disclosed: boolean; readonly reasons: ReadonlyArray<string> };
 type Flow = { readonly tag: "idle" } | { readonly tag: "loading" } | { readonly tag: "matched" } | { readonly tag: "requested"; readonly placementId: string; readonly tutorAlias: string } | { readonly tag: "accepted"; readonly placementId: string; readonly tutorAlias: string } | { readonly tag: "active"; readonly commissionEnd: string } | { readonly tag: "error"; readonly message: string };
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const apiBase = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8000/api/v1");
 const jsonHeaders = (persona: string) => ({ "Content-Type": "application/json", "X-Demo-User": persona });
 const tutorPersona = (alias: string) => alias === "Jun Liang" ? "tutor-jun" : alias === "Nadia P." ? "tutor-nadia" : "tutor";
 

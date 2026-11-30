@@ -1,12 +1,12 @@
 """HTTP adapter for curriculum, papers, worksheets, and private downloads."""
 
 from datetime import UTC, datetime
-from pathlib import Path
+from io import BytesIO
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import Principal, require_principal
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
+from app.core.storage import artifact_storage
 from app.db.models import CurriculumLevel, Paper, QuestionTopic, Subject, Topic, Worksheet
 from app.db.session import get_session
 from app.modules.resources.service import (
@@ -259,10 +260,11 @@ def create_worksheet(
     )
     session.add(worksheet)
     session.flush()
-    relative_path = Path("worksheets") / f"{worksheet.id}.pdf"
-    output_path = Path(settings.artifact_directory) / relative_path
-    render_worksheet_pdf(worksheet, output_path)
-    worksheet.object_key = relative_path.as_posix()
+    object_key = f"worksheets/{worksheet.id}.pdf"
+    output = BytesIO()
+    render_worksheet_pdf(worksheet, output)
+    artifact_storage(settings).put(object_key, output.getvalue())
+    worksheet.object_key = object_key
     worksheet.status = "ready"
     session.commit()
     return {"id": worksheet.id, "status": worksheet.status, "question_count": len(selected)}
@@ -312,7 +314,7 @@ def worksheet_download(
 @router.get("/downloads/{token}", include_in_schema=False)
 def signed_download(
     token: str, session: SessionDependency, settings: SettingsDependency
-) -> FileResponse:
+) -> Response:
     """Resolve an authenticated short-lived token without revealing permanent object paths."""
     payload = parse_download_token(token, settings)
     if payload["kind"] == "worksheet":
@@ -323,22 +325,24 @@ def signed_download(
             or not worksheet.object_key
         ):
             raise ApiError(404, "download_not_found", "Download not found")
-        path = (Path(settings.artifact_directory) / worksheet.object_key).resolve()
-        root = Path(settings.artifact_directory).resolve()
-        if root not in path.parents or not path.is_file():
-            raise ApiError(404, "download_not_found", "Download not found")
-        return FileResponse(
-            path, media_type="application/pdf", filename="TutorMatch-practice-paper.pdf"
+        return Response(
+            artifact_storage(settings).get(worksheet.object_key),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="TutorMatch-practice-paper.pdf"',
+                "Cache-Control": "private, no-store",
+            },
         )
     if payload["kind"] == "paper":
         paper = session.get(Paper, UUID(payload["object_id"]))
         if paper is None or paper.rights_status == "restricted" or not paper.object_key:
             raise ApiError(404, "download_not_found", "Download not found")
-        path = (Path(settings.artifact_directory) / paper.object_key).resolve()
-        root = Path(settings.artifact_directory).resolve()
-        if root not in path.parents or not path.is_file():
-            raise ApiError(404, "download_not_found", "Download not found")
-        return FileResponse(
-            path, media_type="application/pdf", filename="TutorMatch-sample-paper.pdf"
+        return Response(
+            artifact_storage(settings).get(paper.object_key),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="TutorMatch-sample-paper.pdf"',
+                "Cache-Control": "private, no-store",
+            },
         )
     raise ApiError(404, "download_not_found", "Download not found")

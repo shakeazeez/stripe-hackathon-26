@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "demo", "test", "production"] = "development"
     database_url: str = "sqlite:///./tutormatch.db"
+    migration_database_url: str = ""
+    database_serverless: bool = False
     demo_auth_enabled: bool = False
     payment_provider: Literal["demo", "stripe"] = "demo"
     demo_webhook_secret: str = "demo-webhook-secret-change-me"  # noqa: S105
@@ -24,6 +26,10 @@ class Settings(BaseSettings):
     supabase_jwks_url: str = ""
     download_signing_secret: str = "demo-only-download-secret-change-me"  # noqa: S105 - rejected in production
     artifact_directory: str = "output/private"
+    storage_backend: Literal["local", "supabase"] = "local"
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "private-artifacts"
     request_id_header: str = Field(default="X-Request-ID")
 
     @model_validator(mode="after")
@@ -39,6 +45,12 @@ class Settings(BaseSettings):
             raise ValueError("Production requires Supabase JWT issuer and JWKS URL")
         if self.app_env == "production" and self.download_signing_secret.startswith("demo-only"):
             raise ValueError("Production requires a private download signing secret")
+        if self.storage_backend == "supabase" and not (
+            self.supabase_url and self.supabase_service_role_key
+        ):
+            raise ValueError("Supabase storage requires its URL and service-role key")
+        if self.app_env == "production" and self.storage_backend != "supabase":
+            raise ValueError("Production requires private Supabase storage")
         return self
 
     @property

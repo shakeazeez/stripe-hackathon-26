@@ -21,9 +21,7 @@ def upgrade() -> None:
             )
             batch.create_index("ix_lessons_scheduled_end_at", ["scheduled_end_at"])
             batch.create_index("ix_lessons_tutor_id", ["tutor_id"])
-            batch.create_foreign_key(
-                "fk_lessons_tutor_id_users", "users", ["tutor_id"], ["id"]
-            )
+            batch.create_foreign_key("fk_lessons_tutor_id_users", "users", ["tutor_id"], ["id"])
         return
     op.add_column("lessons", sa.Column("tutor_id", sa.Uuid(), nullable=False))
     op.add_column(

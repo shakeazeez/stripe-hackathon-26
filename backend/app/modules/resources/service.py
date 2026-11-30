@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 from uuid import UUID
 
@@ -102,9 +103,10 @@ def _page_number(canvas, document) -> None:
     canvas.restoreState()
 
 
-def render_worksheet_pdf(worksheet: Worksheet, output_path: Path) -> None:
+def render_worksheet_pdf(worksheet: Worksheet, output_path: Path | BytesIO) -> None:
     """Render a printable paper with separate answers and worked solutions."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(output_path, Path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     styles = getSampleStyleSheet()
     styles.add(
         ParagraphStyle(
@@ -129,7 +131,7 @@ def render_worksheet_pdf(worksheet: Worksheet, output_path: Path) -> None:
         )
     )
     document = SimpleDocTemplate(
-        str(output_path),
+        str(output_path) if isinstance(output_path, Path) else output_path,
         pagesize=A4,
         rightMargin=18 * mm,
         leftMargin=22 * mm,

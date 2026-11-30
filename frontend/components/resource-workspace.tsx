@@ -10,7 +10,7 @@ type Paper = { readonly id: string; readonly year: number; readonly school_label
 type Catalogue = { readonly levels: ReadonlyArray<Level>; readonly subjects: ReadonlyArray<Subject>; readonly coverage: ReadonlyArray<Coverage>; readonly coverage_note: string };
 type Status = { readonly tag: "idle" } | { readonly tag: "loading" } | { readonly tag: "error"; readonly message: string } | { readonly tag: "ready"; readonly worksheetId: string; readonly downloadUrl: string };
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const apiBase = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8000/api/v1");
 const demoHeaders = { "Content-Type": "application/json", "X-Demo-User": "parent-b" } as const;
 
 function safeMessage(input: unknown): string {
