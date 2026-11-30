@@ -1,0 +1,96 @@
+# Implementation progress
+
+## Milestones
+
+| Phase | Scope | Status |
+|---|---|---|
+| A | Foundation, shared schema/contracts, responsive PWA, demo auth | Complete - verified 2026-11-30 |
+| B | Rights-aware resources and deterministic PDF worksheets | Complete - verified 2026-11-30 |
+| C | Tutor matching, placement lifecycle, commission ledger | Complete - verified 2026-11-30 |
+| D | Demo subscription/payment provider and entitlements | Complete - verified 2026-11-30 |
+| E | Optional assessment behind a disabled feature flag | Complete - verified 2026-11-30 |
+| QA | Threat model, dependency review, full unit/integration/E2E gate | Complete with recorded external limits - verified 2026-11-30 |
+
+## Test log
+
+Commands, exit codes, screenshots, blockers, and remaining work are appended after each phase. No phase is complete until its gate is recorded here.
+
+## Phase A - foundation and responsive PWA
+
+Implemented the Next.js/Tailwind public shell, accessible navigation and states, public-only service worker, install manifest/icons, strict configuration, isolated demo auth, stable error envelope, full shared SQLAlchemy schema, initial Alembic migration, CI, and contributor/setup contracts.
+
+Verification on 2026-11-30:
+
+- `python -m pytest -q` - exit 0, 4 passed (one upstream warning).
+- `python -m ruff check .` - exit 0.
+- SQLite migration downgrade/base/upgrade - exit 0.
+- PostgreSQL 17 container health plus `python -m alembic upgrade head` - exit 0, revision `a6fe306efabe` at head.
+- `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` - all exit 0; 1 Vitest test passed and 9 static routes built.
+- `npm audit --omit=dev` - exit 0, 0 production vulnerabilities. The full dev tree reports vulnerabilities inherited through testing tooling and remains for the final dependency audit.
+- `npx playwright test` - exit 0, 12 passed across 360, 390, 768 and 1440px projects. Keyboard skip-link, CTAs, overflow and manifest contract checked.
+- Visual captures under `frontend/test-results/.../landing-*.png` inspected at all four widths: no clipping, overlap, horizontal overflow, or illegible text observed.
+
+Manual/device limits: actual iOS Add to Home Screen, Android install prompt, HTTPS hosting, service-worker update across deployed versions, Safari keyboard behaviour, and external-network access are not verified because no device or deployment credentials/public URL were provided. These remain explicitly unverified, not complete.
+
+## Phase B - academic repository and paper generation
+
+Implemented all target level catalogue rows (P1-P6 and S1-S5 G1/G2/G3), representative original Primary 5 Mathematics content, honest coverage counts, restricted-record exclusion, indexed filters/pagination, a schema-validating admin import CLI with duplicate detection/dry-run rollback, deterministic duplicate-free selection, immutable snapshots, owner/entitlement checks, HMAC-expiring downloads, ReportLab papers, and a responsive library/builder flow.
+
+Verification on 2026-11-30:
+
+- `python -m pytest -q` - exit 0, 9 passed. Tests cover filters, invalid combinations, restricted exclusion, free-user denial, cross-owner IDOR, deterministic no-duplicate generation, insufficient pool, answer/solution extraction, signed expiry, and valid PDF bytes.
+- `python -m ruff check .` - exit 0.
+- PostgreSQL demo seed run twice - exit 0 and idempotent. An initial FK ordering failure found only on PostgreSQL was fixed with explicit parent flushes.
+- `python -m app.scripts.import_questions tests/fixtures/import-question.json --dry-run` against PostgreSQL - exit 0; one record validated and transaction rolled back.
+- Frontend lint, strict typecheck, Vitest and production build - exit 0.
+- Full `npx playwright test` - exit 0, 16 passed across 360/390/768/1440. The subscribed demo parent generated a paper and downloaded `%PDF` bytes at every width.
+- Generated `backend/tmp/pdfs/test-worksheet.pdf` reopened with pypdf: 3 pages; prompt, answer key, and worked solutions present. All pages rendered with PyMuPDF and visually inspected with no clipping, overlaps, broken glyphs, or page-break faults. System Poppler (`pdfinfo`/`pdftoppm`) was unavailable, so the PDF skill fallback is explicitly recorded.
+- Resource page screenshots at all four widths inspected. Form controls remain at least 44px, mobile cards stack, desktop uses two columns, and the ready/download state remains readable.
+
+Remaining Phase B limits: seed coverage is intentionally representative, not complete; diagram rendering is supported in the schema but no reviewed demo diagram asset is seeded; private Supabase Storage signing is not credential-verified, so the local HMAC/private-directory adapter is the tested path.
+
+## Phase C - explainable matching and placements
+
+Implemented strict eligibility filtering, weighted and explainable compatibility, separately disclosed Tutor Plus priority, parent-owned match history, tutor profile/availability updates, placement transitions, two-party lesson completion, frozen 28-day commission policy, and database-enforced no-overlap booking intervals.
+
+Verification on 2026-11-30:
+
+- Backend targeted and full suites passed. Coverage includes optional-assessment absence, hard level/subject/budget constraints, stable ranking, disclosed boost, expired boost removal, role/owner denial, state transitions, sequential overlap, exact window boundary, and 1/2/3/4-week totals.
+- PostgreSQL migration `888bb56467d5` passed upgrade; SQLite clean downgrade/upgrade passed using batch mode. PostgreSQL exclusion constraint rejected an overlapping lesson (`1 passed`).
+- Frontend lint, typecheck, Vitest and production build passed.
+- Full Playwright gate at this phase: 21 passed and 3 intentional mobile/tablet skips for the desktop-only long actor-switch flow. Match UI and complete parent → tutor acceptance → two-party completion flow passed; matching screens passed at 360/390/768/1440.
+
+## Phase D - subscriptions and payment ledger
+
+Implemented the `PaymentProvider` protocol and deterministic no-charge demo adapter, fixed server-owned S$5 price, parent/tutor entitlements, explicit demo status, lesson checkout from frozen server amount, integer-cent commission ledger, HMAC raw-body webhook verification, unique replay inbox, out-of-order subscription protection, proportional partial/full refund reversals, idempotency and demo action limits. Production configuration rejects demo auth/payments.
+
+Verification on 2026-11-30:
+
+- Full backend suite after Phase D/E: `25 passed, 1 skipped` (the skip is the PostgreSQL-only test when its explicit URL is absent from the fast SQLite run). The same PostgreSQL test passed separately against PostgreSQL 17.
+- Billing adapter tests cover untrusted client price/role fields, both roles, forged signatures, duplicate events, older event suppression, failed event denial, server amount, idempotent lesson checkout, refund reconciliation and unsafe production rejection.
+- Initial four-worker browser checkout exposed a concurrent first-insert unique-key race. The endpoint now resolves the deterministic already-committed subscription; rerun passed `4 passed` across all responsive projects.
+- Billing screenshots were inspected. Desktop layout is clean; mobile content stacks without horizontal overflow. A full-page screenshot created a known fixed-header/skip-link capture artifact, so final visual capture uses the real viewport at scroll position zero.
+
+Live Stripe Billing/CLI/Connect, real card collection, payouts, fees, disputes and provider-authoritative status lookup are intentionally unverified because credentials and policy approvals were not provided.
+
+## Phase E - optional assessment
+
+Implemented reviewed objective-question snapshots with no answer leakage, deterministic grading, topic scores with explicit sample sizes, parent ownership/history/delete, and reviewed-explanation fallback. The entire route set is disabled by default and neither matching nor worksheets depends on it.
+
+Verification on 2026-11-30:
+
+- Tests cover disabled/skip behaviour, no answer leakage, exact grading, cross-parent denial, owner history/deletion and timeout fallback.
+- No LLM is required or called. This avoids placing an unreviewed model in the educational or matching critical path.
+
+## Final QA and security closure
+
+Verification on 2026-11-30:
+
+- Final backend: Ruff format/check exit 0; pytest `25 passed, 1 skipped`; `pip check` reports no broken requirements. PostgreSQL 17 migration/seed and the exclusion-constraint test pass separately (`1 passed`).
+- Final frontend: ESLint, strict TypeScript, Vitest and Next production build exit 0. Ten static routes build, including billing. `npm audit --audit-level=high` reports 0 vulnerabilities after upgrading Vitest/Vite/plugin-react and committing the lockfile.
+- Final Playwright: `25 passed, 3 skipped`, no failures or retries, across 360/390/768/1440. The three skips are the deliberately desktop-only duplicate executions of the long actor-switch placement flow; mobile matching, resources, billing, navigation and manifest tests all execute.
+- Visual captures for landing, resources, matching and billing were reviewed. Billing viewport captures have no clipping or horizontal overflow; fixed mobile bottom navigation remains visible. The small black `N` badge in local screenshots is Next.js' development indicator, not product UI or a production-build artifact.
+- The final browser pass found and fixed an intermittent signed-download parser defect: raw HMAC bytes were previously separated with a byte that could appear inside the signature. Tokens now use independent base64url payload/signature segments, with a 200-token regression test.
+- `git diff --check` produced no whitespace errors. A repository scan found no Stripe live/test keys, populated Supabase service-role value or private-key blocks. `docs/threat-model.md` records controls and residual risk.
+
+External/manual limits remain: no public HTTPS deployment, Supabase project/RLS/private Storage, Stripe test credentials/CLI/Connect, physical iOS/Android install, real tutor verification, complete curriculum/rights audit, backup restore, monitoring, PDPA/safeguarding/legal review or live payout/dispute flow was available. These are explicitly unverified and block production claims.

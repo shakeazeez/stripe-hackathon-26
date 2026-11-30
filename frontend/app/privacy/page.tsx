@@ -1,0 +1,2 @@
+/** Non-production privacy placeholder. */
+export default function PrivacyPage() { return <main id="main-content" className="section"><div className="shell"><p className="eyebrow">Placeholder · not legal advice</p><h1 className="section-heading">Privacy notice is pending review.</h1><p>The public demo uses fictional tutor and student information. A production launch requires a Singapore PDPA, safeguarding, retention, deletion and export review.</p></div></main>; }

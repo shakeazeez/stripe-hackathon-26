@@ -1,0 +1,13 @@
+[
+  {
+    "stable_key": "P5-FRACTION-IMPORT-DEMO",
+    "version": 1,
+    "topic_id": "7eeb5ebb-7445-5e05-a607-733ad8cbc2f5",
+    "difficulty": 2,
+    "marks": 2,
+    "content": "Find one half of 18.",
+    "answer": "9",
+    "solution": "Divide 18 by 2 to get 9.",
+    "rights_status": "original"
+  }
+]

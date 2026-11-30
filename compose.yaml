@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tutormatch
+      POSTGRES_USER: tutormatch
+      POSTGRES_PASSWORD: tutormatch
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutormatch -d tutormatch"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - tutormatch_pgdata:/var/lib/postgresql/data
+
+volumes:
+  tutormatch_pgdata:
