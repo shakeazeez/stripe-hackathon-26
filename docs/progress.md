@@ -116,3 +116,16 @@ Verification:
 - Vercel CLI 68.0.0 was available. `vercel build --yes` reached the CLI but stopped with `login_required`; no Vercel token/account approval was available, so a remote Vercel build and public URL remain explicitly unverified.
 - No Supabase credentials/project were supplied. Supabase Storage is covered by adapter contract tests and PostgreSQL RLS by the local PostgreSQL gate, but a live bucket upload/download and Supabase-hosted migration remain unverified until the operator follows `deployment.md`.
 - Remote GitHub Actions run `46469596401` passed both jobs after CI installed the backend dependencies required by Playwright. The backend migration/seed/lint/entrypoint/test gate passed; the frontend lint/typecheck/unit/build/audit gate and full Playwright gate passed. The preceding run exposed the missing CI dependency with `ModuleNotFoundError: reportlab`; commit `e335dad` fixed the workflow rather than suppressing the browser test.
+
+## Parent, tutor and learner Playwright journeys
+
+Expanded on 2026-12-01:
+
+- Added durable Playwright coverage for demo parent/tutor identity separation, missing/unknown authentication, and the deliberate rejection of a direct child login. The browser confirms that the parent selects the learner's curriculum level without collecting a child's email or direct account details.
+- Covered tutor public-profile editing, preservation of server-owned verification state, private-field exclusion, valid availability replacement, overlapping-availability rejection, and parent denial on tutor-only mutations.
+- Covered parent-only matching, cross-parent match isolation, parent placement request, wrong-role and wrong-tutor denial, requested-tutor acceptance, two-party lesson confirmation, participant placement visibility, tutor decline, and invalid accept-after-decline.
+- Targeted actor suite: `4 passed, 12 intentional viewport skips`; ESLint and strict TypeScript passed. The skips avoid repeating viewport-independent API contracts in four projects.
+- Full Playwright suite: `29 passed, 15 intentional skips` across 360, 390, 768 and 1440. Existing responsive landing, billing, matching and resource flows still execute at every width; the long actor transition flows execute once on desktop against the same browser-managed application stack.
+- A separate headless Python Playwright pass exercised mobile parent matching and desktop parent request -> tutor acceptance -> two-party completion. It found no browser console errors or horizontal overflow. Mobile and desktop captures were visually reviewed; the fixed-navigation duplication visible only in stitched full-page captures is a Playwright screenshot artifact, not observed in the real viewport.
+
+Known boundary: public parent/tutor registration and production account provisioning are not implemented as a browser flow. The public demo intentionally uses fictional seeded personas, and a student is not an independent actor. Live Supabase signup/JWT provisioning remains unverified because no configured Supabase Auth project or test credentials were supplied; the new tests verify the supported demo contract rather than claiming production registration works.

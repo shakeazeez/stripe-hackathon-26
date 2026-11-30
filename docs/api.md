@@ -8,7 +8,7 @@ Base path: `/api/v1`. JSON uses snake_case. Dates are ISO 8601 UTC. Money is int
 
 ## Identity
 
-Production uses `Authorization: Bearer <Supabase JWT>`. Isolated demo/test mode additionally accepts `X-Demo-User: parent|tutor|admin`. Roles are resolved from persisted users.
+Production uses `Authorization: Bearer <Supabase JWT>`. Isolated demo/test mode additionally accepts `X-Demo-User: parent|parent-b|tutor|tutor-jun|tutor-nadia|admin`. Roles are resolved from server-owned identities. There is deliberately no child/student login: learner criteria and optional student profiles remain parent-managed.
 
 ## Phase A
 
