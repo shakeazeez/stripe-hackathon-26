@@ -129,3 +129,12 @@ Expanded on 2026-12-01:
 - A separate headless Python Playwright pass exercised mobile parent matching and desktop parent request -> tutor acceptance -> two-party completion. It found no browser console errors or horizontal overflow. Mobile and desktop captures were visually reviewed; the fixed-navigation duplication visible only in stitched full-page captures is a Playwright screenshot artifact, not observed in the real viewport.
 
 Known boundary: public parent/tutor registration and production account provisioning are not implemented as a browser flow. The public demo intentionally uses fictional seeded personas, and a student is not an independent actor. Live Supabase signup/JWT provisioning remains unverified because no configured Supabase Auth project or test credentials were supplied; the new tests verify the supported demo contract rather than claiming production registration works.
+
+## First S$100 revenue analysis
+
+Added on 2026-12-01:
+
+- Added `docs/first-100-report.md`, distinguishing fastest theoretical calendar time, fewest revenue events and exact four-lesson combinations instead of presenting one unsupported forecast as universally fastest.
+- The report uses implemented values: S$5 subscriptions, 25% commission during the first 28 days, and fictional seeded lesson rates of S$40/S$45/S$60. It labels all scenarios as gross revenue before fees, refunds, taxes and costs, and records that simulated demo payments are not sales.
+- Added `backend/tests/test_first_100.py` to bind the documented arithmetic to the application price constant and commission function. It verifies 20 subscriptions, the four-S$100-lesson benchmark, all three exact seeded four-lesson hybrid paths, and the minimum seeded placement-only lesson counts.
+- Backend Ruff format/check passed. Full backend suite: `31 passed, 2 skipped`; the skips remain the explicitly separate PostgreSQL-only gates when their URL is absent from the fast SQLite run.

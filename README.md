@@ -16,6 +16,8 @@ The working slices are: rights-aware paper/worksheet generation, explainable tut
 
 For the two-service Vercel deployment backed by Supabase PostgreSQL and private Storage, follow [deployment.md](deployment.md). The guarded deployment seed requires an explicit Supabase project ref and never resets shared data.
 
+See [docs/first-100-report.md](docs/first-100-report.md) for the auditable first S$100 gross-revenue combinations and recommended launch experiment.
+
 ## PWA install
 
 - Chrome/Edge desktop or Android: use the browser's Install action when served over HTTPS (localhost is accepted for development).
