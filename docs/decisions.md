@@ -49,6 +49,14 @@
 - Status: accepted for single-process demo only
 - Payment demo actions use a small in-process fixed-window limiter. Production/multi-instance deployments require a shared gateway or datastore-backed limiter for billing, matching, generation and downloads.
 
+## D-009 - Vercel Services and Supabase deployment
+
+- Status: accepted for the public hackathon demo
+- Next.js and FastAPI deploy as separate services in one Vercel project with same-origin `/api/*` routing. Python 3.12 is pinned for the API service.
+- Runtime SQL uses the Supabase transaction pooler with prepared statements disabled and a one-connection application pool. Alembic uses a separate direct/session-pooler URL.
+- PDFs use a private Supabase Storage bucket through a backend-only service-role adapter. Application tables enable RLS without public policies so Supabase Data API access is deny-by-default.
+- Migrations are an explicit operator step, never a Vercel build hook. The deployment seed requires a matching project ref and performs no destructive reset.
+
 ## Unresolved production decisions
 
 - Confirm 28 days versus calendar month.

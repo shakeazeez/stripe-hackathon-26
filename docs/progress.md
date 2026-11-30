@@ -93,4 +93,25 @@ Verification on 2026-11-30:
 - The final browser pass found and fixed an intermittent signed-download parser defect: raw HMAC bytes were previously separated with a byte that could appear inside the signature. Tokens now use independent base64url payload/signature segments, with a 200-token regression test.
 - `git diff --check` produced no whitespace errors. A repository scan found no Stripe live/test keys, populated Supabase service-role value or private-key blocks. `docs/threat-model.md` records controls and residual risk.
 
-External/manual limits remain: no public HTTPS deployment, Supabase project/RLS/private Storage, Stripe test credentials/CLI/Connect, physical iOS/Android install, real tutor verification, complete curriculum/rights audit, backup restore, monitoring, PDPA/safeguarding/legal review or live payout/dispute flow was available. These are explicitly unverified and block production claims.
+External/manual limits remain: no public HTTPS deployment, live Supabase project/private Storage verification, Stripe test credentials/CLI/Connect, physical iOS/Android install, real tutor verification, complete curriculum/rights audit, backup restore, monitoring, PDPA/safeguarding/legal review or live payout/dispute flow was available. These are explicitly unverified and block production claims.
+
+## Vercel and Supabase deployment preparation
+
+Implemented on 2026-12-01:
+
+- Added `vercel.toml` for same-origin Next.js/FastAPI services and a Python 3.12 FastAPI entrypoint.
+- Added Supabase transaction-pooler settings with prepared statements disabled and a one-connection warm-instance pool; Alembic now accepts a separate direct/session-pooler migration URL.
+- Added private local/Supabase artifact adapters. Worksheet PDFs render in memory, upload to a private bucket and download only after the existing owner-scoped HMAC token is verified.
+- Added migration `c3d14a9e2f01`, enabling RLS without public policies on all 21 application tables. The PostgreSQL test verifies every SQLAlchemy table has RLS enabled.
+- Added guarded `python -m app.scripts.seed_deployment --project-ref ...`. It checks the exact Supabase project ref and migration head, refuses SQLite/non-demo configuration, performs no reset and creates/uploads only fictional demo values.
+- Added root `deployment.md`, environment inventory, CI entrypoint/TOML checks and explicit secret scoping.
+
+Verification:
+
+- Backend Ruff format/check: exit 0. Fast suite: `28 passed, 2 skipped`; both PostgreSQL-specific tests passed separately (`2 passed`).
+- SQLite clean migration upgrade → downgrade → upgrade: exit 0 through `c3d14a9e2f01`.
+- PostgreSQL 17 migration: exit 0. Direct catalog query reported 21 RLS-enabled application tables.
+- Frontend ESLint, strict TypeScript, Vitest and Next production build: exit 0. Full Playwright after the storage refactor: `25 passed, 3 intentional skips` across 360/390/768/1440.
+- `npm audit --audit-level=high`: 0 vulnerabilities. `vercel.toml` parses with Python `tomllib`, and `backend/main.py` imports the FastAPI app successfully.
+- Vercel CLI 68.0.0 was available. `vercel build --yes` reached the CLI but stopped with `login_required`; no Vercel token/account approval was available, so a remote Vercel build and public URL remain explicitly unverified.
+- No Supabase credentials/project were supplied. Supabase Storage is covered by adapter contract tests and PostgreSQL RLS by the local PostgreSQL gate, but a live bucket upload/download and Supabase-hosted migration remain unverified until the operator follows `deployment.md`.

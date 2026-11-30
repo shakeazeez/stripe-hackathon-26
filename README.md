@@ -14,6 +14,8 @@ Demo identity is isolated from production and uses `X-Demo-User: parent|parent-b
 
 The working slices are: rights-aware paper/worksheet generation, explainable tutor matching, placement/lesson completion, fixed-price simulated subscriptions, commission/refund ledger reconciliation, and a disabled-by-default optional assessment API. See [docs/api.md](docs/api.md), [docs/progress.md](docs/progress.md), and [docs/threat-model.md](docs/threat-model.md).
 
+For the two-service Vercel deployment backed by Supabase PostgreSQL and private Storage, follow [deployment.md](deployment.md). The guarded deployment seed requires an explicit Supabase project ref and never resets shared data.
+
 ## PWA install
 
 - Chrome/Edge desktop or Android: use the browser's Install action when served over HTTPS (localhost is accepted for development).

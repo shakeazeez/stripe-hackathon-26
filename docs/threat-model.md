@@ -21,11 +21,13 @@ This is a focused prototype review, not a certification or production approval. 
 | Refund/accounting drift | Append-only integer-cent ledger; proportional reversing entries; full/partial reconciliation tests | Provider fees, disputes, chargebacks and payout policy are unresolved |
 | XSS/profile injection | React escaping, no unsafe HTML, CSP/frame denial/nosniff/referrer headers, bounded text inputs | Production CSP should remove `unsafe-inline` with nonces/hashes |
 | Cross-origin/CSRF | Explicit CORS allow-list; bearer/demo-header authentication, no cookie session | Reassess if cookie authentication is introduced |
-| PDF/path or download leakage | Server-generated object keys, private directory, safe ReportLab text, expiring two-segment base64url/HMAC owner token | Move to private object storage; add malware/type checks if uploads are introduced |
+| PDF/path or download leakage | Server-generated safe object keys, private local/Supabase adapter, 10 MiB private PDF bucket, safe ReportLab text, expiring two-segment base64url/HMAC owner token | Live Supabase credential test and restore rehearsal remain required; add malware/type checks if uploads are introduced |
 | Child privacy/safeguarding | Fictional demo data, parent-managed history, no child messaging, no exact school/address/DOB, history deletion | PDPA consent/export/deletion, safeguarding and retention policy block production |
 | Demo abuse/reset | Demo-only startup gates, deterministic fictional seed, per-user in-process action limiter | Distributed deployments require a shared limiter; demo reset must use an isolated database |
 | Dependency/supply-chain compromise | Lockfile, pinned direct dependencies, CI checks, production npm audit currently clean | Automate Python vulnerability scanning and secret scanning in the deployment pipeline |
 
 ## Security review outcome
 
-No known production dependency vulnerability remains in `npm audit --omit=dev`; after upgrading Vite/Vitest/plugin-react, the full npm tree also reports zero known vulnerabilities. `pip check` reports no broken requirements. No live credentials were supplied or tested. Supabase RLS/storage, real Stripe signatures/Connect, deletion/export, backups, monitoring, shared rate limiting and legal/compliance reviews remain deployment blockers.
+No known production dependency vulnerability remains in `npm audit --omit=dev`; after upgrading Vite/Vitest/plugin-react, the full npm tree also reports zero known vulnerabilities. `pip check` reports no broken requirements. No live credentials were supplied or tested. Live Supabase credential/storage verification, real Stripe signatures/Connect, deletion/export, backups, monitoring, shared rate limiting and legal/compliance reviews remain production blockers.
+
+The deployable demo now enables RLS with no public policies on every application table and stores PDFs in a private Supabase bucket through the backend-only service-role adapter. These controls are migration- and contract-tested locally; live Supabase configuration is still an operator verification step, not a completed external test.
