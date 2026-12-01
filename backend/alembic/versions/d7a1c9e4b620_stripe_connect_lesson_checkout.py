@@ -2,8 +2,9 @@
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision: str = "d7a1c9e4b620"
 down_revision: str | None = "c3d14a9e2f01"
@@ -19,7 +20,9 @@ def upgrade() -> None:
         )
     with op.batch_alter_table("lessons") as batch_op:
         batch_op.add_column(sa.Column("checkout_session_id", sa.String(255)))
-        batch_op.create_unique_constraint("uq_lessons_checkout_session_id", ["checkout_session_id"])
+        batch_op.create_unique_constraint(
+            "uq_lessons_checkout_session_id", ["checkout_session_id"]
+        )
 
 
 def downgrade() -> None:

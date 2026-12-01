@@ -194,9 +194,15 @@ def lesson_checkout(
             raise ApiError(409, "lesson_already_paid", "This lesson has already been paid")
         if lesson.payment_state == "partially_refunded" or lesson.payment_state == "refunded":
             raise ApiError(409, "lesson_already_paid", "This lesson has already been paid")
-        tutor = session.scalar(select(TutorProfile).where(TutorProfile.owner_id == placement.tutor_id))
+        tutor = session.scalar(
+            select(TutorProfile).where(TutorProfile.owner_id == placement.tutor_id)
+        )
         if tutor is None or not tutor.stripe_account_id:
-            raise ApiError(409, "tutor_payment_setup_required", "Tutor is not set up for test payments")
+            raise ApiError(
+                409,
+                "tutor_payment_setup_required",
+                "Tutor is not set up for test payments",
+            )
         result = _lesson_provider(settings).lesson_checkout(
             lesson.id,
             lesson.agreed_amount_cents,
@@ -420,7 +426,11 @@ def _process_stripe_event(session: Session, event: dict[str, object]) -> None:
         ):
             raise ApiError(422, "invalid_checkout", "Stripe payment does not match this lesson")
         commission = (
-            lesson_commission(lesson.agreed_amount_cents, lesson.service_at, placement.commission_end_at)
+            lesson_commission(
+                lesson.agreed_amount_cents,
+                lesson.service_at,
+                placement.commission_end_at,
+            )
             if lesson.service_at and placement.commission_end_at
             else 0
         )
@@ -478,5 +488,10 @@ def _process_stripe_event(session: Session, event: dict[str, object]) -> None:
         if cumulative > already_refunded:
             _process_refund_event(
                 session,
-                {"data": {"payment_id": str(payment_intent), "amount_cents": cumulative - already_refunded}},
+                {
+                    "data": {
+                        "payment_id": str(payment_intent),
+                        "amount_cents": cumulative - already_refunded,
+                    }
+                },
             )

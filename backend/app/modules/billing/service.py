@@ -140,7 +140,9 @@ class StripeConnectTestProvider:
                         "line_items[0][quantity]": "1",
                         "line_items[0][price_data][currency]": currency.lower(),
                         "line_items[0][price_data][unit_amount]": str(amount_cents),
-                        "line_items[0][price_data][product_data][name]": f"TutorMatch lesson {lesson_id}",
+                        "line_items[0][price_data][product_data][name]": (
+                            f"TutorMatch lesson {lesson_id}"
+                        ),
                         "payment_intent_data[application_fee_amount]": str(commission_cents),
                         "payment_intent_data[transfer_data][destination]": connected_account_id,
                         "payment_intent_data[metadata][lesson_id]": str(lesson_id),
@@ -154,9 +156,15 @@ class StripeConnectTestProvider:
                 response.raise_for_status()
                 payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise ApiError(502, "stripe_checkout_failed", "Stripe Checkout could not be started") from exc
+            raise ApiError(
+                502, "stripe_checkout_failed", "Stripe Checkout could not be started"
+            ) from exc
         if not isinstance(payload, dict) or not payload.get("id") or not payload.get("url"):
-            raise ApiError(502, "stripe_checkout_failed", "Stripe returned an invalid Checkout session")
+            raise ApiError(
+                502,
+                "stripe_checkout_failed",
+                "Stripe returned an invalid Checkout session",
+            )
         return CheckoutResult(
             checkout_id=str(payload["id"]),
             mode="stripe_test",
@@ -171,7 +179,11 @@ class StripeConnectTestProvider:
         parts = parse_qs(signature.replace(",", "&"), keep_blank_values=True)
         timestamp = (parts.get("t") or [""])[0]
         signatures = parts.get("v1", [])
-        if not timestamp.isdigit() or abs(int(time.time()) - int(timestamp)) > 300 or not signatures:
+        if (
+            not timestamp.isdigit()
+            or abs(int(time.time()) - int(timestamp)) > 300
+            or not signatures
+        ):
             raise ApiError(400, "invalid_webhook_signature", "Webhook signature is invalid")
         signed_payload = f"{timestamp}.".encode() + payload
         expected = hmac.new(self.webhook_secret, signed_payload, hashlib.sha256).hexdigest()
