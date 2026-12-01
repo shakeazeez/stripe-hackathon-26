@@ -1,17 +1,24 @@
 """Phase D provider contracts, entitlements, ledger, and webhook safety tests."""
 
+import hashlib
+import hmac
+import json
+import time
 from datetime import UTC, datetime, timedelta
-from uuid import uuid5
+from urllib.parse import parse_qs
+from uuid import uuid4, uuid5
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.auth import DEMO_NAMESPACE
-from app.core.config import Settings
-from app.db.models import CurriculumLevel, PaymentLedger, Subject
+from app.core.config import Settings, get_settings
+from app.db.models import CurriculumLevel, PaymentLedger, Subject, TutorProfile
 from app.db.session import SessionFactory
-from app.modules.billing.service import signed_demo_event
+from app.main import app
+from app.modules.billing.service import StripeConnectTestProvider, signed_demo_event
 
 SECRET = "demo-webhook-secret-change-me"
 
@@ -183,3 +190,193 @@ def test_production_rejects_demo_payment_mode() -> None:
             supabase_jwks_url="https://example.test/.well-known/jwks.json",
             download_signing_secret="production-secret",
         )
+
+
+def test_stripe_lesson_payments_accept_only_test_mode_credentials() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            lesson_payment_provider="stripe",
+            stripe_secret_key="sk_" + "live_must-never-run-in-demo",
+            stripe_webhook_secret="whsec_test",
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            lesson_payment_provider="stripe",
+            stripe_secret_key="sk_test_demo",
+            stripe_webhook_secret="not-a-stripe-webhook-secret",
+        )
+
+
+def test_stripe_connect_checkout_uses_server_owned_destination_charge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[httpx.Request] = []
+    real_client = httpx.Client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "id": "cs_test_tutormatch",
+                "url": "https://checkout.stripe.com/c/pay/cs_test_tutormatch",
+                "payment_status": "unpaid",
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    lesson_id = uuid4()
+    result = StripeConnectTestProvider(
+        "sk_test_demo",
+        "whsec_demo",
+        "https://tutormatch.shakeazeez.dev/?payment=success",
+        "https://tutormatch.shakeazeez.dev/?payment=cancelled",
+    ).lesson_checkout(
+        lesson_id,
+        amount_cents=4500,
+        commission_cents=1125,
+        currency="SGD",
+        connected_account_id="acct_test_tutor",
+        idempotency_key=f"lesson-{lesson_id}",
+    )
+
+    assert result.mode == "stripe_test"
+    assert result.checkout_url == "https://checkout.stripe.com/c/pay/cs_test_tutormatch"
+    assert len(requests) == 1
+    request = requests[0]
+    fields = parse_qs(request.content.decode())
+    assert request.url == "https://api.stripe.com/v1/checkout/sessions"
+    assert request.headers["Idempotency-Key"] == f"lesson-{lesson_id}"
+    assert fields["mode"] == ["payment"]
+    assert fields["line_items[0][price_data][unit_amount]"] == ["4500"]
+    assert fields["line_items[0][price_data][currency]"] == ["sgd"]
+    assert fields["payment_intent_data[application_fee_amount]"] == ["1125"]
+    assert fields["payment_intent_data[transfer_data][destination]"] == [
+        "acct_test_tutor"
+    ]
+    assert fields["payment_intent_data[metadata][lesson_id]"] == [str(lesson_id)]
+    assert fields["metadata[lesson_id]"] == [str(lesson_id)]
+    assert fields["success_url"] == [
+        "https://tutormatch.shakeazeez.dev/?payment=success"
+    ]
+    assert fields["cancel_url"] == [
+        "https://tutormatch.shakeazeez.dev/?payment=cancelled"
+    ]
+
+
+def test_stripe_checkout_stays_pending_until_verified_webhook(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_client = httpx.Client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            request=request,
+            json={
+                "id": "cs_test_verified_lesson",
+                "url": "https://checkout.stripe.com/c/pay/cs_test_verified_lesson",
+                "payment_status": "unpaid",
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    settings = Settings(
+        app_env="test",
+        demo_auth_enabled=True,
+        lesson_payment_provider="stripe",
+        stripe_secret_key="sk_test_demo",
+        stripe_webhook_secret="whsec_demo",
+        stripe_success_url="https://tutormatch.shakeazeez.dev/?payment=success",
+        stripe_cancel_url="https://tutormatch.shakeazeez.dev/?payment=cancelled",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        lesson_id = _completed_lesson(client)
+        with SessionFactory() as session:
+            tutor = session.query(TutorProfile).filter_by(public_alias="Aisha R.").one()
+            tutor.stripe_account_id = "acct_test_tutor"
+            session.commit()
+
+        checkout = client.post(
+            f"/api/v1/lessons/{lesson_id}/checkout",
+            headers={"X-Demo-User": "parent"},
+            json={"idempotency_key": "ignored-client-key"},
+        )
+        assert checkout.status_code == 200
+        assert checkout.json()["status"] == "checkout_required"
+        assert checkout.json()["mode"] == "stripe_test"
+
+        forged = client.post(
+            "/api/v1/billing/webhook",
+            content=b"{}",
+            headers={"Stripe-Signature": "t=1,v1=forged"},
+        )
+        assert forged.status_code == 400
+
+        event = {
+            "id": "evt_test_verified_lesson",
+            "type": "checkout.session.completed",
+            "data": {
+                "object": {
+                    "id": "cs_test_verified_lesson",
+                    "payment_status": "paid",
+                    "metadata": {"lesson_id": lesson_id},
+                    "amount_total": 4500,
+                    "currency": "sgd",
+                    "payment_intent": "pi_test_verified_lesson",
+                }
+            },
+        }
+        mismatched_event = {
+            **event,
+            "id": "evt_test_wrong_amount",
+            "data": {"object": {**event["data"]["object"], "amount_total": 1}},
+        }
+        mismatched_payload = json.dumps(mismatched_event, separators=(",", ":")).encode()
+        mismatched_timestamp = int(time.time())
+        mismatched_signature = hmac.new(
+            b"whsec_demo",
+            f"{mismatched_timestamp}.".encode() + mismatched_payload,
+            hashlib.sha256,
+        ).hexdigest()
+        mismatched = client.post(
+            "/api/v1/billing/webhook",
+            content=mismatched_payload,
+            headers={
+                "Stripe-Signature": f"t={mismatched_timestamp},v1={mismatched_signature}"
+            },
+        )
+        assert mismatched.status_code == 422
+
+        payload = json.dumps(event, separators=(",", ":")).encode()
+        timestamp = int(time.time())
+        signature = hmac.new(
+            b"whsec_demo",
+            f"{timestamp}.".encode() + payload,
+            hashlib.sha256,
+        ).hexdigest()
+        headers = {"Stripe-Signature": f"t={timestamp},v1={signature}"}
+        accepted = client.post("/api/v1/billing/webhook", content=payload, headers=headers)
+        assert accepted.json() == {"accepted": True, "duplicate": False}
+        duplicate = client.post("/api/v1/billing/webhook", content=payload, headers=headers)
+        assert duplicate.json() == {"accepted": True, "duplicate": True}
+
+        paid = client.post(
+            f"/api/v1/lessons/{lesson_id}/checkout",
+            headers={"X-Demo-User": "parent"},
+            json={"idempotency_key": "follow-up-check"},
+        )
+        assert paid.json()["status"] == "already_succeeded"
+        assert paid.json()["payment_id"] == "pi_test_verified_lesson"
+    finally:
+        app.dependency_overrides.pop(get_settings, None)

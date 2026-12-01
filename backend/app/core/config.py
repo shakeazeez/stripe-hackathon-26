@@ -69,7 +69,8 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Supabase storage requires its URL and service-role key")
         if self.lesson_payment_provider == "stripe" and not (
-            self.stripe_secret_key.startswith("sk_test_") and self.stripe_webhook_secret
+            self.stripe_secret_key.startswith("sk_test_")
+            and self.stripe_webhook_secret.startswith("whsec_")
         ):
             raise ValueError("Stripe lesson payments require test-mode API and webhook secrets")
         if self.app_env == "production" and self.storage_backend != "supabase":

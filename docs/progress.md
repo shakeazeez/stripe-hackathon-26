@@ -187,7 +187,6 @@ Added on 2026-12-01:
 - Templates contain placeholders only and explicitly exclude the migration-only database URL. Linked them from the deployment guide and README.
 
 Verification: no tests or Vercel deployment were run. The partner must replace placeholders with the project's Supabase values in Vercel's environment settings; no secrets were added to the repository.
-<<<<<<< Updated upstream
 
 ## Vercel Python dependency discovery
 
@@ -207,11 +206,12 @@ Updated on 2026-12-01:
 - Added a PostgreSQL-dialect SQL regression test for the worksheet candidate query.
 
 Verification: the previously failing one-question worksheet request completed with HTTP 201 against the configured Supabase PostgreSQL database and private Storage. Full backend checks are recorded with the change before deployment.
-=======
-### Stripe Connect hackathon test mode
+
+## Stripe Connect hackathon test mode
 
 - Added a test-key-only Stripe Checkout adapter for lesson destination charges, using server-calculated application fees and connected-account destinations. Existing S$5 subscriptions stay on the demo provider.
 - Added private connected-account mapping and pending Checkout session persistence, plus verified webhook handling for successful/expired sessions and refund adjustments. Checkout return URLs do not grant paid state.
 - Added the frontend test-mode lesson payment action, Vercel API environment placeholders, migration, and setup guide at `docs/stripe-hackathon.md`.
-- Verification status: not run in this change. Stripe Dashboard access and test credentials were not available, so an end-to-end Stripe test charge and connected-account transfer remain unverified.
->>>>>>> Stashed changes
+- Provider-contract and API tests verify test-only credentials, server-owned destination-charge fields, signed webhook authority, duplicate safety and paid-state reconciliation without contacting Stripe. Stripe Dashboard access and test credentials were not available, so an actual test Checkout, connected-account transfer and application fee remain explicitly unverified.
+
+Verification: backend pytest reports `36 passed, 2 skipped`; Ruff passes. Frontend lint, typecheck, Vitest and production build pass. The full local Playwright suite reports `29 passed, 15 skipped`, and the focused desktop matching/payment journey reports `2 passed`. The deployed demo adapter was browser-tested separately; Stripe-hosted test Checkout remains optional and credential-dependent.
