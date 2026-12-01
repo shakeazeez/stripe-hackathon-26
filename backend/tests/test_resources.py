@@ -6,11 +6,34 @@ from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
+from sqlalchemy.dialects import postgresql
 
 from app.core.config import get_settings
 from app.db.models import CurriculumLevel, Subject, Subscription, Topic
 from app.db.session import SessionFactory
-from app.modules.resources.service import create_download_token, parse_download_token
+from app.modules.resources.service import (
+    WorksheetConfiguration,
+    _question_selection_statement,
+    create_download_token,
+    parse_download_token,
+)
+
+
+def test_postgres_question_selection_does_not_compare_json_rows() -> None:
+    """PostgreSQL cannot apply DISTINCT equality to the Question JSON column."""
+    configuration = WorksheetConfiguration(
+        curriculum_level_id=uuid4(),
+        subject_id=uuid4(),
+        topic_ids=(uuid4(), uuid4()),
+        difficulty=2,
+        question_count=1,
+        include_answers=True,
+        include_solutions=True,
+    )
+    sql = str(
+        _question_selection_statement(configuration).compile(dialect=postgresql.dialect())
+    )
+    assert "SELECT DISTINCT" not in sql
 
 
 def _catalogue_ids() -> tuple[str, str, str]:

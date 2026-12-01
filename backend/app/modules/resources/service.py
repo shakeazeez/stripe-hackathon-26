@@ -48,22 +48,31 @@ def has_active_entitlement(session: Session, user_id: UUID, now: datetime) -> bo
     return session.scalar(statement) is not None
 
 
-def select_questions(
-    session: Session, owner_id: UUID, configuration: WorksheetConfiguration
-) -> list[Question]:
-    """Select a stable, balanced, rights-cleared, duplicate-free question set."""
-    statement: Select[tuple[Question]] = (
+def _question_selection_statement(
+    configuration: WorksheetConfiguration,
+) -> Select[tuple[Question]]:
+    """Build the rights-cleared candidate query for a worksheet."""
+    return (
         select(Question)
-        .join(QuestionTopic, QuestionTopic.question_id == Question.id)
         .where(
-            QuestionTopic.topic_id.in_(configuration.topic_ids),
+            Question.id.in_(
+                select(QuestionTopic.question_id).where(
+                    QuestionTopic.topic_id.in_(configuration.topic_ids)
+                )
+            ),
             Question.review_state == "reviewed",
             Question.rights_status.in_(("original", "authorised")),
             Question.difficulty == configuration.difficulty,
         )
-        .distinct()
         .order_by(Question.stable_key, Question.version)
     )
+
+
+def select_questions(
+    session: Session, owner_id: UUID, configuration: WorksheetConfiguration
+) -> list[Question]:
+    """Select a stable, balanced, rights-cleared, duplicate-free question set."""
+    statement = _question_selection_statement(configuration)
     candidates = list(session.scalars(statement))
     if len(candidates) < configuration.question_count:
         raise ApiError(

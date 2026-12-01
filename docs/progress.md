@@ -197,3 +197,12 @@ Updated on 2026-12-01:
 - This addresses the hosted `ModuleNotFoundError: No module named 'fastapi'` observed before application startup.
 
 Verification: backend pytest reports `32 passed, 2 skipped`; Ruff passes; `uv sync --dry-run --no-dev` resolves FastAPI and all runtime dependencies under Python 3.12. A new Vercel deployment is still required before the hosted fix can be marked verified.
+
+## PostgreSQL worksheet selection compatibility
+
+Updated on 2026-12-01:
+
+- Replaced a full-row `SELECT DISTINCT` over questions with an ID subquery, preserving duplicate-free multi-topic selection without asking PostgreSQL to compare the `diagram_refs` JSON column.
+- Added a PostgreSQL-dialect SQL regression test for the worksheet candidate query.
+
+Verification: the previously failing one-question worksheet request completed with HTTP 201 against the configured Supabase PostgreSQL database and private Storage. Full backend checks are recorded with the change before deployment.
