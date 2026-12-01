@@ -187,3 +187,13 @@ Added on 2026-12-01:
 - Templates contain placeholders only and explicitly exclude the migration-only database URL. Linked them from the deployment guide and README.
 
 Verification: no tests or Vercel deployment were run. The partner must replace placeholders with the project's Supabase values in Vercel's environment settings; no secrets were added to the repository.
+
+## Vercel Python dependency discovery
+
+Updated on 2026-12-01:
+
+- Declared the pinned backend runtime dependencies in `backend/pyproject.toml`, which Vercel selects alongside the configured FastAPI entrypoint.
+- Added a regression test that keeps the Vercel manifest aligned with `backend/requirements.txt`.
+- This addresses the hosted `ModuleNotFoundError: No module named 'fastapi'` observed before application startup.
+
+Verification: backend pytest reports `32 passed, 2 skipped`; Ruff passes; `uv sync --dry-run --no-dev` resolves FastAPI and all runtime dependencies under Python 3.12. A new Vercel deployment is still required before the hosted fix can be marked verified.

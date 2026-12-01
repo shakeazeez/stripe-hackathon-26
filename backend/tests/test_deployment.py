@@ -1,5 +1,6 @@
 """Deployment configuration, storage adapter, and seed safety tests."""
 
+import tomllib
 from pathlib import Path
 
 import httpx
@@ -9,6 +10,18 @@ from app.core.config import Settings
 from app.core.errors import ApiError
 from app.core.storage import LocalArtifactStorage, SupabaseArtifactStorage
 from app.scripts.seed_deployment import _project_ref
+
+
+def test_vercel_manifest_matches_runtime_requirements() -> None:
+    """Keep Vercel's selected pyproject dependencies aligned with requirements."""
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    dependencies = pyproject.get("project", {}).get("dependencies", [])
+    requirements = [
+        line
+        for line in Path("requirements.txt").read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert set(dependencies) == set(requirements)
 
 
 def test_local_artifact_storage_round_trip_and_traversal_denial(tmp_path: Path) -> None:
