@@ -1,5 +1,6 @@
 """Private artifact storage adapters for local development and Supabase deployment."""
 
+from json import JSONDecodeError
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -51,7 +52,18 @@ class SupabaseArtifactStorage:
 
     @property
     def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self.key}", "apikey": self.key}
+        headers = {"apikey": self.key}
+        if not self.key.startswith("sb_secret_"):
+            # Legacy service_role keys are JWTs. New sb_secret keys are opaque
+            # API keys and must be sent as apikey, not as a bearer token.
+            headers["Authorization"] = f"Bearer {self.key}"
+        return headers
+
+    @staticmethod
+    def _response_detail(response: httpx.Response) -> str:
+        """Return a short provider error without exposing request credentials."""
+        detail = response.text.strip().replace("\n", " ")
+        return f": {detail[:300]}" if detail else ""
 
     def ensure_bucket(self) -> None:
         """Idempotently create a private bucket for deployment seeding."""
@@ -61,8 +73,21 @@ class SupabaseArtifactStorage:
         )
         if existing.status_code == 200:
             return
-        if existing.status_code != 404:
-            raise RuntimeError(f"Supabase bucket lookup failed with HTTP {existing.status_code}")
+        missing_bucket = existing.status_code == 404
+        if existing.status_code == 400:
+            try:
+                error = existing.json()
+            except JSONDecodeError:
+                error = {}
+            missing_bucket = (
+                isinstance(error, dict)
+                and (str(error.get("statusCode")) == "404" or error.get("code") == "NoSuchBucket")
+            )
+        if not missing_bucket:
+            raise RuntimeError(
+                f"Supabase bucket lookup failed with HTTP {existing.status_code}"
+                f"{self._response_detail(existing)}"
+            )
         response = httpx.post(
             f"{self.url}/storage/v1/bucket",
             headers={**self._headers, "Content-Type": "application/json"},
@@ -76,7 +101,10 @@ class SupabaseArtifactStorage:
             timeout=20,
         )
         if response.status_code not in {200, 201}:
-            raise RuntimeError(f"Supabase bucket setup failed with HTTP {response.status_code}")
+            raise RuntimeError(
+                f"Supabase bucket setup failed with HTTP {response.status_code}"
+                f"{self._response_detail(response)}"
+            )
 
     def put(self, key: str, content: bytes, content_type: str = "application/pdf") -> None:
         object_key = quote(_safe_key(key), safe="/")

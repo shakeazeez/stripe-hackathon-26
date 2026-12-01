@@ -138,3 +138,52 @@ Added on 2026-12-01:
 - The report uses implemented values: S$5 subscriptions, 25% commission during the first 28 days, and fictional seeded lesson rates of S$40/S$45/S$60. It labels all scenarios as gross revenue before fees, refunds, taxes and costs, and records that simulated demo payments are not sales.
 - Added `backend/tests/test_first_100.py` to bind the documented arithmetic to the application price constant and commission function. It verifies 20 subscriptions, the four-S$100-lesson benchmark, all three exact seeded four-lesson hybrid paths, and the minimum seeded placement-only lesson counts.
 - Backend Ruff format/check passed. Full backend suite: `31 passed, 2 skipped`; the skips remain the explicitly separate PostgreSQL-only gates when their URL is absent from the fast SQLite run.
+
+## Vercel and Supabase operator guide update
+
+Updated on 2026-12-01:
+
+- Reworked `deployment.md` into a macOS/Linux runbook with Supabase project setup, serverless vs migration connection strings, one-time migration/seed, environment-variable placement, smoke checks and rollback notes.
+- Documented both the single-project Vercel Services path and the two-project fallback because Services availability can vary by account. The current Vercel docs describe Services as beta.
+- Added `API_ORIGIN` support to the frontend Content Security Policy so the separate-project API host can be called without broadening allowed origins. The backend CORS allow-list remains an exact frontend origin.
+- Linked the deployment guide from the README with both layouts described.
+
+Verification: no tests or hosted deployment were run for this documentation/configuration update. Live Vercel account eligibility and Supabase credentials remain unavailable; follow the runbook to verify those account-specific steps.
+
+## Supabase-native PostgreSQL URL support
+
+Updated on 2026-12-01:
+
+- Backend settings now accept Supabase's unmodified `postgresql://` URLs (and the common `postgres://` alias) and select the installed Psycopg driver internally for both runtime and migration connections.
+- Alembic URL configuration now preserves percent-encoded password characters through ConfigParser interpolation.
+- Updated `deployment.md` examples so operators can paste Supabase connection strings without changing the URL scheme.
+
+Verification: tests and live Supabase migration were not run for this change. Use the operator steps and credentials from the deployment guide to verify against the intended Supabase project.
+
+## Supabase Storage API key compatibility
+
+Updated on 2026-12-01:
+
+- Supabase Storage now sends legacy JWT `service_role` keys in both `apikey` and `Authorization: Bearer` headers, while sending new opaque `sb_secret_…` keys only in `apikey` as required by Supabase's current API-key guidance.
+- Storage setup errors now include a short response body so provider-side HTTP 400 details are visible without printing request credentials.
+- Updated deployment guidance to accept either elevated server-side key and reject publishable/anon keys for storage administration.
+
+Verification: no tests or live Storage API call were run. After applying the code change, rerun the idempotent deployment seed; database rows already committed by the first seed attempt are preserved.
+
+## Supabase Storage missing-bucket response handling
+
+Updated on 2026-12-01:
+
+- The deployment seed now treats Supabase's Storage response `{statusCode: "404", code: "NoSuchBucket"}` wrapped in HTTP 400 as a missing bucket, then creates the configured private bucket.
+- Other lookup errors continue to fail with the provider's short response detail for diagnosis.
+
+Verification: no tests or live Supabase Storage call were run. Rerun the guarded seed command; it can continue from the already committed fictional database rows.
+
+## Vercel environment templates
+
+Added on 2026-12-01:
+
+- Added a backend-only environment template and separate Next.js templates for Vercel Services and two-project layouts.
+- Templates contain placeholders only and explicitly exclude the migration-only database URL. Linked them from the deployment guide and README.
+
+Verification: no tests or Vercel deployment were run. The partner must replace placeholders with the project's Supabase values in Vercel's environment settings; no secrets were added to the repository.

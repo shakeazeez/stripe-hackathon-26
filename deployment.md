@@ -1,107 +1,102 @@
-# Vercel + Supabase deployment
+# Deploy TutorMatch on Vercel with Supabase
 
-This runbook deploys the verified **fictional hackathon demo**: Next.js and FastAPI run as two services in one Vercel project, while Supabase supplies PostgreSQL and private object storage. Billing remains visibly simulated and no card data is collected.
+This guide deploys the fictional hackathon demo. Next.js and FastAPI use the existing Vercel configuration when the account has access to Vercel Services. If Services is unavailable, deploy the frontend and API as two Vercel projects; this guide covers both paths. Supabase provides PostgreSQL and private PDF storage. Billing stays simulated and collects no card data.
 
-Live Stripe, real-user onboarding, tutor verification and production legal/compliance controls are outside this deployment. Do not change `APP_ENV` to `production` until those integrations are implemented and reviewed.
+This is a demo deployment, not a production marketplace. Do not set `APP_ENV=production`: production account provisioning, live billing, safeguarding, privacy/legal review and operational controls are not implemented.
 
-## Architecture
+## What you need
+
+- A Supabase project, ideally in or near Singapore.
+- A GitHub repository and Vercel account.
+- Python 3.12+ on your Mac for the one-time database migration and seed.
+- Access to Vercel Services for the single-project option. Services are in beta; use the two-project option if the Services project type is unavailable in your account.
+
+Keep the Supabase database password, service-role key and signing secrets out of Git, frontend variables, screenshots and chat. Use Vercel's sensitive environment-variable setting for backend secrets.
+
+## 1. Create the Supabase project and collect connection details
+
+In Supabase, create a project and note its project ref (the name in `https://<project-ref>.supabase.co`). In **Connect**, copy:
+
+1. The **Transaction pooler** URI for Vercel runtime traffic (port `6543`).
+2. The **Direct connection** URI for migrations. If your Mac cannot connect over IPv6, use the **Session pooler** URI (port `5432`) instead.
+3. In **Project Settings → API Keys**, copy the project URL and a server-side elevated key. The backend accepts either the legacy `service_role` JWT key or a new `sb_secret_…` key. Do not use a publishable/anon key for this setting.
+
+Paste Supabase's standard `postgresql://` connection strings as provided. The backend automatically selects its Psycopg driver. Keep `sslmode=require` if Supabase includes it; URL-encode reserved characters in the password. The example below shows the shape only:
 
 ```text
-Browser
-  └─ https://<your-domain>/
-       ├─ /*       → Vercel web service (frontend/ Next.js)
-       └─ /api/*   → Vercel api service (backend/ FastAPI)
-                         ├─ Supabase PostgreSQL transaction pooler
-                         └─ private Supabase Storage bucket
+postgresql://postgres.PROJECT_REF:ENCODED_PASSWORD@POOLER_HOST:6543/postgres?sslmode=require
 ```
 
-The same-origin `/api` rewrite means browser calls do not expose a database credential and do not require wildcard CORS. `vercel.toml` defines both services. Vercel currently documents Python 3.12+ FastAPI support and monorepo services; Supabase recommends its transaction pooler for serverless traffic: [Vercel FastAPI](https://vercel.com/docs/frameworks/backend/fastapi), [Vercel monorepos](https://vercel.com/docs/monorepos), [Supabase connection methods](https://supabase.com/docs/guides/database/connecting-to-postgres).
+The transaction pooler is for the serverless runtime. Do not run Alembic migrations through it. The API is configured to keep one SQLAlchemy connection per warm Vercel instance and disable prepared statements in transaction-pooler mode.
 
-## 1. Prerequisites
+## 2. Migrate and seed the database once
 
-- A Supabase project, preferably in or near Singapore.
-- A Vercel account connected to the GitHub repository.
-- Python 3.12 and the backend dependencies installed locally.
-- Vercel CLI 48.1.8 or newer if deploying from the command line.
-- A clean `main` branch pushed to GitHub.
+From the repository root, prepare a local backend environment:
 
-Never paste the Supabase database password or service-role key into Git, frontend variables, screenshots, or issue comments.
-
-## 2. Collect Supabase values
-
-From the Supabase dashboard:
-
-1. Open **Connect** and copy the **Transaction pooler** URI for runtime traffic. It normally uses port `6543` and a username containing the project ref. Convert the scheme to `postgresql+psycopg://` and retain `sslmode=require`.
-2. Copy a **direct connection** URI for migrations. If the machine running migrations has no IPv6 route, use the **Session pooler** URI on port `5432`. Migrations must not use transaction-pooler mode.
-3. From **Project Settings → API**, copy the project URL and service-role key.
-4. Record the project ref from `https://<project-ref>.supabase.co`.
-
-Example shapes only—do not copy these placeholders literally:
-
-```dotenv
-DATABASE_URL=postgresql+psycopg://postgres.PROJECT_REF:PERCENT_ENCODED_PASSWORD@POOLER_HOST:6543/postgres?sslmode=require
-MIGRATION_DATABASE_URL=postgresql+psycopg://postgres.PROJECT_REF:PERCENT_ENCODED_PASSWORD@POOLER_HOST:5432/postgres?sslmode=require
-SUPABASE_URL=https://PROJECT_REF.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=REDACTED
+```sh
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 ```
 
-Percent-encode reserved password characters. The migration URL is used only from a trusted operator/CI environment; it does not need to be stored in Vercel.
-
-## 3. Migrate and seed Supabase
-
-From `backend/`, set these variables in a private shell or local `.env` file:
+Create `.env` in the current `backend/` directory (it is ignored by Git) with the values below. Use your real connection strings and secrets; do not commit this file.
 
 ```dotenv
 APP_ENV=demo
 DEMO_AUTH_ENABLED=true
 PAYMENT_PROVIDER=demo
 DATABASE_SERVERLESS=true
-DATABASE_URL=<transaction-pooler-uri>
-MIGRATION_DATABASE_URL=<direct-or-session-pooler-uri>
+DATABASE_URL=postgresql://...6543/postgres?sslmode=require
+MIGRATION_DATABASE_URL=postgresql://...5432/postgres?sslmode=require
 STORAGE_BACKEND=supabase
-SUPABASE_URL=<project-url>
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+SUPABASE_URL=https://PROJECT_REF.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 SUPABASE_STORAGE_BUCKET=private-artifacts
-DOWNLOAD_SIGNING_SECRET=<at-least-32-random-bytes>
-DEMO_WEBHOOK_SECRET=<at-least-32-random-bytes>
+DOWNLOAD_SIGNING_SECRET=replace-with-a-long-random-secret
+DEMO_WEBHOOK_SECRET=replace-with-a-different-long-random-secret
 ```
 
-Generate independent secrets, for example:
+Generate two independent secrets in separate invocations:
 
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+```sh
+python -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-Run the schema migration first:
+Then, still in `backend/`, migrate and seed the fictional demo records:
 
-```powershell
+```sh
 python -m alembic upgrade head
 python -m alembic current
+python -m app.scripts.seed_deployment --project-ref PROJECT_REF
 ```
 
-The final migration enables row-level security with no public policies on every application table. This denies direct Supabase Data API access; FastAPI remains the only application boundary.
+The seed command requires the exact project ref, demo mode, Supabase storage and a migrated non-SQLite database. It creates a private bucket and adds fictional users, tutor profiles and original sample questions. It does not truncate or reset tables. The migration enables RLS without public table policies, so application access goes through FastAPI.
 
-Then run the guarded, idempotent deployment seed:
+## 3. Choose a Vercel layout
 
-```powershell
-python -m app.scripts.seed_deployment --project-ref YOUR_PROJECT_REF
-```
+### Option A — one Vercel project (Services access)
 
-The script:
+Import the repository at Vercel and select the **Services** framework/project type if it is available to your account. The root [`vercel.toml`](vercel.toml) defines `frontend/` as the Next.js `web` service, `backend/` as the FastAPI `api` service, and routes `/api/*` to FastAPI on the same domain. Set `NEXT_PUBLIC_API_URL=/api/v1` on the web service. No `API_ORIGIN` is needed because requests are same-origin.
 
-- refuses SQLite, non-demo mode, a mismatched project ref, or an unmigrated schema;
-- inserts only fictional users, curriculum, tutors, subscriptions and original questions;
-- creates a private `private-artifacts` bucket if absent;
-- uploads the original sample PDF with a 10 MiB bucket limit;
-- never drops or truncates data.
+Configure the variables listed in the next section on their respective services. Choose Singapore (`sin1`) for the function region if Vercel exposes that setting for the API service.
 
-It is intended to bootstrap a fresh project. `seed_demo --reset` remains blocked outside local `demo`/`test` use and must never be aimed at shared data.
+### Option B — two Vercel projects (Services unavailable)
 
-## 4. Configure Vercel
+Create two Vercel projects from the same Git repository:
 
-Import the GitHub repository as one Vercel project. Vercel reads `vercel.toml` and creates the `web` and `api` services. Use the Singapore function region when the project settings expose region selection, keeping compute close to Supabase.
+1. **Web project:** set Root Directory to `frontend`. Vercel should detect Next.js. Set `NEXT_PUBLIC_API_URL` to `https://YOUR_API_DOMAIN/api/v1` and `API_ORIGIN` to `https://YOUR_API_DOMAIN`.
+2. **API project:** set Root Directory to `backend`. Vercel should detect FastAPI using `backend/main.py` and `backend/pyproject.toml`. Set the backend variables in the next section. The API routes already include `/api/v1`; its public base URL will be `https://YOUR_API_DOMAIN/api/v1`.
+3. In the API project's `API_ALLOWED_ORIGINS`, set the exact public web origin, such as `https://YOUR_WEB_DOMAIN` (no trailing slash). Do not use `*`.
+4. Add the same web origin to the API allow-list when using a custom domain, then redeploy the API. For Preview deployments, the API must allow the exact preview origin; use a stable preview alias or configure each preview URL explicitly.
 
-Set these variables on the **api** service for Preview and Production:
+`API_ORIGIN` is used only to add the API host to the frontend Content Security Policy. `NEXT_PUBLIC_API_URL` is visible to browsers and must contain only the API URL. Never put a database URL, Supabase service-role key or signing secret in a `NEXT_PUBLIC_*` variable.
+
+## 4. Add Vercel environment variables
+
+Safe copyable templates are provided at [`vercel-api.env.example`](vercel-api.env.example), [`vercel-web-services.env.example`](vercel-web-services.env.example), and [`vercel-web-split.env.example`](vercel-web-split.env.example). They contain placeholders only; replace them in Vercel's Environment Variables settings and never commit real secrets.
+
+Set these on the **API service/project** for Preview and Production (the demo remains in `APP_ENV=demo`):
 
 | Variable | Value |
 |---|---|
@@ -109,69 +104,61 @@ Set these variables on the **api** service for Preview and Production:
 | `DEMO_AUTH_ENABLED` | `true` |
 | `PAYMENT_PROVIDER` | `demo` |
 | `DATABASE_SERVERLESS` | `true` |
-| `DATABASE_URL` | Supabase transaction-pooler URI |
+| `DATABASE_URL` | Supabase transaction-pooler URI on port `6543` |
 | `STORAGE_BACKEND` | `supabase` |
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key; sensitive |
+| `SUPABASE_URL` | `https://PROJECT_REF.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Legacy `service_role` key or new `sb_secret_…` key (sensitive) |
 | `SUPABASE_STORAGE_BUCKET` | `private-artifacts` |
-| `DOWNLOAD_SIGNING_SECRET` | generated secret; sensitive |
-| `DEMO_WEBHOOK_SECRET` | different generated secret; sensitive |
-| `API_ALLOWED_ORIGINS` | canonical Vercel/custom-domain origin |
+| `DOWNLOAD_SIGNING_SECRET` | First generated secret (sensitive) |
+| `DEMO_WEBHOOK_SECRET` | Second generated secret (sensitive) |
+| `API_ALLOWED_ORIGINS` | Canonical web origin; required for the two-project layout |
 | `ASSESSMENT_ENABLED` | `false` |
 
-Do **not** set `MIGRATION_DATABASE_URL` in the running service and do not expose any of the API-service secrets to the web service.
+Do not add `MIGRATION_DATABASE_URL` to Vercel. It is only for the trusted migration step and never needed by the running API.
 
-Set on the **web** service:
+Set these on the **web service/project**:
 
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_API_URL` | `/api/v1` |
-| `NEXT_PUBLIC_DEMO_MODE` | `true` |
+| Variable | One project with Services | Two projects |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `/api/v1` | `https://YOUR_API_DOMAIN/api/v1` |
+| `NEXT_PUBLIC_DEMO_MODE` | `true` | `true` |
+| `API_ORIGIN` | omit | `https://YOUR_API_DOMAIN` |
 
-`NEXT_PUBLIC_*` values are public by design. They must never contain Supabase service keys, database URLs or signing secrets.
+After changing environment variables, create a new deployment so the build and function receive the updated values.
 
 ## 5. Deploy
 
-Git integration deploys automatically after the push in this runbook. For a CLI preview instead:
+Connect the repository to Vercel and deploy the `main` branch. Each push then creates a deployment. For a CLI preview, install/use the Vercel CLI, run `vercel link` from the project root for the Services layout (or from the relevant app directory for the two-project layout), then run `vercel` for Preview or `vercel --prod` for Production.
 
-```powershell
-vercel link --repo
-vercel deploy
-vercel --prod
+Run migrations manually once, before deploying code that depends on a new schema. Do not run Alembic from a Vercel build command: concurrent builds can race migrations.
+
+## 6. Check the deployment
+
+Use the final public web origin:
+
+```sh
+curl -fsS https://YOUR_WEB_DOMAIN/api/v1/health
+curl -fsS https://YOUR_WEB_DOMAIN/api/v1/ready
+curl -fsSI https://YOUR_WEB_DOMAIN/
 ```
 
-Do not run migrations as a Vercel build command: parallel preview/production builds can race. Apply migrations once from a trusted operator shell before deploying code that requires them.
+For the two-project layout, run health checks against the API domain instead:
 
-## 6. Smoke test
-
-Replace `APP_URL` and run:
-
-```powershell
-$appUrl = "https://YOUR_DOMAIN"
-Invoke-RestMethod "$appUrl/api/v1/health"
-Invoke-RestMethod "$appUrl/api/v1/ready"
-Invoke-WebRequest "$appUrl/" -UseBasicParsing | Select-Object StatusCode
+```sh
+curl -fsS https://YOUR_API_DOMAIN/api/v1/health
+curl -fsS https://YOUR_API_DOMAIN/api/v1/ready
 ```
 
-Expected results:
+Expected: health returns `status: ok`, readiness returns `status: ready`, and the web page returns HTTP 200. Then use `/resources` to generate and download a PDF, confirm `/billing` is clearly marked as a simulation with no card form, and confirm `/tutors` shows fictional profiles and disclosed priority. Check Vercel function logs for startup/configuration errors; do not copy secret values into logs or reports.
 
-- `/api/v1/health` returns `status: ok`.
-- `/api/v1/ready` returns `status: ready` and therefore proves database connectivity.
-- The landing page returns HTTP 200.
-- `/resources` can generate and download a PDF as the fictional subscribed parent.
-- `/billing` says **DEMO** and never renders a card field.
-- `/tutors` returns fictional eligible tutors and the disclosed priority label.
+## 7. Rollback and limits
 
-Also inspect Vercel logs for startup/configuration failures without logging secret values.
+- Roll back application code by promoting the previous Vercel deployment.
+- Prefer forward-compatible migrations. Before a destructive schema rollback, back up Supabase and rehearse the downgrade against a copy.
+- If a database password, service-role key or signing secret leaks, rotate it in Supabase, update the API environment and redeploy. Rotating `DOWNLOAD_SIGNING_SECRET` invalidates outstanding two-minute download links.
+- The hosted demo is not production-ready. Real Supabase account provisioning, Stripe Billing/Connect, authoritative webhooks, shared rate limits, safeguarding/PDPA processes, tutor verification, legal review, backup/restore rehearsal and monitoring remain outstanding.
 
-## 7. Rollback and rotation
+## Provider references
 
-- Roll back application code using Vercel's previous deployment promotion.
-- Prefer forward-compatible database fixes. Before a destructive schema rollback, take a Supabase backup and verify the Alembic downgrade against a copy.
-- Rotate the database password, service-role key and both signing secrets immediately if any leak is suspected; update Vercel and redeploy.
-- Changing `DOWNLOAD_SIGNING_SECRET` intentionally invalidates all outstanding two-minute download links.
-- When adding a custom domain, update `API_ALLOWED_ORIGINS` and redeploy.
-
-## Known production blockers
-
-This configuration is deployable as the judged demo, not as a production marketplace. Production still requires real Supabase user provisioning, Stripe Billing/Connect and authoritative webhooks, shared rate limiting, safeguarding/PDPA processes, verified tutor operations, backup-restore rehearsal, monitoring and legal review. `Settings` deliberately rejects the current demo adapters when `APP_ENV=production`.
+- [Vercel Services](https://vercel.com/docs/services) and [FastAPI on Vercel](https://vercel.com/docs/frameworks/backend/fastapi)
+- [Supabase database connection methods](https://supabase.com/docs/guides/database/connecting-to-postgres) and [connection pooling](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits)

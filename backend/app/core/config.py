@@ -7,6 +7,15 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _use_psycopg_driver(url: str) -> str:
+    """Let operators paste Supabase's standard PostgreSQL URL format."""
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    return url
+
+
 class Settings(BaseSettings):
     """Configuration parsed once at the application boundary."""
 
@@ -34,7 +43,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_unsafe_production(self) -> "Settings":
-        """Reject demo auth or payments in a production process."""
+        """Normalize Postgres driver URLs and reject unsafe production settings."""
+        self.database_url = _use_psycopg_driver(self.database_url)
+        if self.migration_database_url:
+            self.migration_database_url = _use_psycopg_driver(self.migration_database_url)
         if self.app_env == "production" and (
             self.demo_auth_enabled or self.payment_provider == "demo"
         ):

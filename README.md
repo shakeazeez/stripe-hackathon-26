@@ -14,7 +14,7 @@ Demo identity is isolated from production and uses `X-Demo-User: parent|parent-b
 
 The working slices are: rights-aware paper/worksheet generation, explainable tutor matching, placement/lesson completion, fixed-price simulated subscriptions, commission/refund ledger reconciliation, and a disabled-by-default optional assessment API. See [docs/api.md](docs/api.md), [docs/progress.md](docs/progress.md), and [docs/threat-model.md](docs/threat-model.md).
 
-For the two-service Vercel deployment backed by Supabase PostgreSQL and private Storage, follow [deployment.md](deployment.md). The guarded deployment seed requires an explicit Supabase project ref and never resets shared data.
+For Vercel deployment backed by Supabase PostgreSQL and private Storage, follow [deployment.md](deployment.md). It covers both a single project with Vercel Services and the two-project fallback, with safe environment templates. The guarded deployment seed requires an explicit Supabase project ref and never resets shared data.
 
 See [docs/first-100-report.md](docs/first-100-report.md) for the auditable first S$100 gross-revenue combinations and recommended launch experiment.
 
