@@ -38,6 +38,7 @@ Production uses `Authorization: Bearer <Supabase JWT>`. Isolated demo/test mode 
 - Demo-only mutations execute only in demo/test mode and otherwise return `404`. Clients cannot submit prices or commission rates.
 - Subscription checkout body is `{idempotency_key}` and always uses server-owned `500` cents/`SGD`. The demo result is labelled `simulated_succeeded` and never represents a charge.
 - Lesson checkout is parent-owned, requires a completed lesson, is idempotent per lesson and returns gross/commission/tutor-share cents.
+- When `LESSON_PAYMENT_PROVIDER=stripe`, lesson checkout creates a hosted Stripe test Checkout destination charge. The signed Stripe webhook records payment; returning from Checkout does not mark a lesson paid. Subscription checkout remains on the demo adapter.
 - Demo webhook requires `X-Demo-Signature = HMAC-SHA256(raw_body)`. Supported events are `subscription.updated`, `subscription.deleted` and `payment.refunded`; event IDs are unique and older subscription state cannot overwrite newer state.
 
 ## Phase E (feature flagged)

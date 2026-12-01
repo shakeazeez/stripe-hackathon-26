@@ -1,0 +1,31 @@
+"""Add Stripe Connect mapping and pending Checkout session references."""
+
+from collections.abc import Sequence
+
+from alembic import op
+import sqlalchemy as sa
+
+revision: str = "d7a1c9e4b620"
+down_revision: str | None = "c3d14a9e2f01"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    with op.batch_alter_table("tutor_profiles") as batch_op:
+        batch_op.add_column(sa.Column("stripe_account_id", sa.String(255)))
+        batch_op.create_unique_constraint(
+            "uq_tutor_profiles_stripe_account_id", ["stripe_account_id"]
+        )
+    with op.batch_alter_table("lessons") as batch_op:
+        batch_op.add_column(sa.Column("checkout_session_id", sa.String(255)))
+        batch_op.create_unique_constraint("uq_lessons_checkout_session_id", ["checkout_session_id"])
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("lessons") as batch_op:
+        batch_op.drop_constraint("uq_lessons_checkout_session_id", type_="unique")
+        batch_op.drop_column("checkout_session_id")
+    with op.batch_alter_table("tutor_profiles") as batch_op:
+        batch_op.drop_constraint("uq_tutor_profiles_stripe_account_id", type_="unique")
+        batch_op.drop_column("stripe_account_id")

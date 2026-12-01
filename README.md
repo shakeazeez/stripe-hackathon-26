@@ -16,6 +16,8 @@ The working slices are: rights-aware paper/worksheet generation, explainable tut
 
 For Vercel deployment backed by Supabase PostgreSQL and private Storage, follow [deployment.md](deployment.md). It covers both a single project with Vercel Services and the two-project fallback, with safe environment templates. The guarded deployment seed requires an explicit Supabase project ref and never resets shared data.
 
+For the hackathon-only Stripe Connect test checkout for completed lessons, follow [docs/stripe-hackathon.md](docs/stripe-hackathon.md). The S$5 subscription remains simulated.
+
 See [docs/first-100-report.md](docs/first-100-report.md) for the auditable first S$100 gross-revenue combinations and recommended launch experiment.
 
 ## PWA install

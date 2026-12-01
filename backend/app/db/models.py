@@ -99,6 +99,7 @@ class TutorProfile(UUIDTimestampMixin, Base):
     rate_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="SGD")
     teaching_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    stripe_account_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     broad_area: Mapped[str] = mapped_column(String(80), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
 
@@ -330,6 +331,7 @@ class Lesson(UUIDTimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     agreed_amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
     payment_state: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    checkout_session_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     completion_confirmed_by_parent: Mapped[bool] = mapped_column(Boolean, default=False)
     completion_confirmed_by_tutor: Mapped[bool] = mapped_column(Boolean, default=False)
 

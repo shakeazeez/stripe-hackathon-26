@@ -27,7 +27,12 @@ class Settings(BaseSettings):
     database_serverless: bool = False
     demo_auth_enabled: bool = False
     payment_provider: Literal["demo", "stripe"] = "demo"
+    lesson_payment_provider: Literal["demo", "stripe"] = "demo"
     demo_webhook_secret: str = "demo-webhook-secret-change-me"  # noqa: S105
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_success_url: str = "http://localhost:3000/?payment=success"
+    stripe_cancel_url: str = "http://localhost:3000/?payment=cancelled"
     assessment_enabled: bool = False
     api_allowed_origins: str = "http://localhost:3000"
     supabase_jwt_issuer: str = ""
@@ -48,7 +53,9 @@ class Settings(BaseSettings):
         if self.migration_database_url:
             self.migration_database_url = _use_psycopg_driver(self.migration_database_url)
         if self.app_env == "production" and (
-            self.demo_auth_enabled or self.payment_provider == "demo"
+            self.demo_auth_enabled
+            or self.payment_provider == "demo"
+            or self.lesson_payment_provider == "demo"
         ):
             raise ValueError("Production refuses demo authentication and payment providers")
         if self.app_env == "production" and not (
@@ -61,6 +68,10 @@ class Settings(BaseSettings):
             self.supabase_url and self.supabase_service_role_key
         ):
             raise ValueError("Supabase storage requires its URL and service-role key")
+        if self.lesson_payment_provider == "stripe" and not (
+            self.stripe_secret_key.startswith("sk_test_") and self.stripe_webhook_secret
+        ):
+            raise ValueError("Stripe lesson payments require test-mode API and webhook secrets")
         if self.app_env == "production" and self.storage_backend != "supabase":
             raise ValueError("Production requires private Supabase storage")
         return self
