@@ -215,3 +215,22 @@ Verification: the previously failing one-question worksheet request completed wi
 - Provider-contract and API tests verify test-only credentials, server-owned destination-charge fields, signed webhook authority, duplicate safety and paid-state reconciliation without contacting Stripe. Stripe Dashboard access and test credentials were not available, so an actual test Checkout, connected-account transfer and application fee remain explicitly unverified.
 
 Verification: backend pytest reports `36 passed, 2 skipped`; Ruff passes. Frontend lint, typecheck, Vitest and production build pass. The full local Playwright suite reports `29 passed, 15 skipped`, and the focused desktop matching/payment journey reports `2 passed`. The deployed demo adapter was browser-tested separately; Stripe-hosted test Checkout remains optional and credential-dependent.
+
+## Submission story and repeatable public demo
+
+Improved on 2026-12-01:
+
+- Refocused the landing page on the end-to-end TutorMatch and Stripe Connect story: explainable tutor selection, one completed lesson, and a transparent 75% tutor / 25% first-month platform split.
+- Added a visible lesson receipt to the completed placement flow. It identifies the connected tutor account, platform commission, server-owned amount/destination and signed-webhook payment authority without claiming that the no-charge demo moved real money.
+- Removed the shared-demo lesson collision caused by a hard-coded interval. Demo lesson windows are now deterministically distributed across future hourly slots, and a regression completes the same public placement journey twice in one environment.
+- Made the Plus activation demonstrable after another visitor has already activated it by exposing a replayable, idempotent S$5 simulation action.
+- Decoupled the worksheet form from the slower reviewed-paper index, so curriculum controls render immediately while the library continues loading.
+- Returned the initial short-lived, owner-scoped worksheet download URL from creation, removing a separate token request while keeping the refresh endpoint for compatibility.
+
+Verification:
+
+- Backend: `36 passed, 2 skipped`; Ruff passes. The two skipped checks are the separately configured PostgreSQL-only gates.
+- Frontend: ESLint, strict TypeScript, Vitest and the Next.js production build pass.
+- Full Playwright: `31 passed, 21 intentional skips` across 360, 390, 768 and 1440 widths. Viewport-independent actor transitions and the longer repeated-placement/resource timing cases run only in the configured desktop project.
+- Desktop payment and mobile landing captures were visually reviewed. The payment split and demo boundary remain legible at the tested sizes.
+- Hosted Vercel and Stripe-hosted Checkout behavior were not rerun for this local change set; deployment is still required before those environments can be marked verified.

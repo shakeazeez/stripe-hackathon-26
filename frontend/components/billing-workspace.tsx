@@ -53,11 +53,11 @@ export function BillingWorkspace() {
         <div><span className="demo-ribbon">SIMULATION</span><p className="eyebrow">TutorMatch Plus</p><div className="billing-price"><strong>S$5</strong><span>/ month</span></div><p className="billing-small">No card form. No real charge. Access is controlled by server-verified subscription state.</p></div>
         <ul className="billing-benefits"><li>Reviewed paper and worksheet downloads</li><li>Same entitlement for parent and tutor accounts</li><li>Disclosed +5 tutor priority only after eligibility</li><li>Access remains until the recorded period end</li></ul>
         <div className="billing-action">
-          {status === null ? <p className="billing-message" role="status">Checking demo status…</p> : status.active ? <div className="active-ticket"><span aria-hidden="true">✓</span><div><strong>Plus is active</strong><p>Demo access until {status.period_end ? new Date(status.period_end).toLocaleDateString("en-SG") : "the recorded expiry"}.</p></div></div> : <button className="button button-primary" type="button" onClick={() => void startDemo()}>Activate S$5 demo</button>}
+          {status === null ? <p className="billing-message" role="status">Checking demo status…</p> : status.active ? <div className="active-ticket"><span aria-hidden="true">✓</span><div><strong>Plus is active</strong><p>Demo access until {status.period_end ? new Date(status.period_end).toLocaleDateString("en-SG") : "the recorded expiry"}.</p><button className="button button-secondary replay-button" type="button" onClick={() => void startDemo()}>Replay S$5 demo activation</button></div></div> : <button className="button button-primary" type="button" onClick={() => void startDemo()}>Activate S$5 demo</button>}
           {message ? <p className="billing-message" role="status">{message}</p> : null}
         </div>
       </div>
-      <p className="billing-caveat"><strong>Prototype boundary:</strong> this build does not collect payment details or move money. Live Stripe Billing and Connect remain intentionally unconfigured pending credentials, compliance, payout and dispute decisions.</p>
+      <p className="billing-caveat"><strong>Prototype boundary:</strong> this S$5 subscription is a no-charge simulation. Completed lessons use Stripe Connect test checkout when the backend is configured with test credentials; live charges and payouts stay disabled.</p>
     </section>
   );
 }

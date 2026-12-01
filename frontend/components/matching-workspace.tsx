@@ -4,11 +4,26 @@ import { useEffect, useState } from "react";
 
 type Catalogue = { readonly levels: ReadonlyArray<{ id: string; label: string }>; readonly subjects: ReadonlyArray<{ id: string; code: string; name: string }> };
 type Match = { readonly tutor_id: string; readonly public_alias: string; readonly rate_cents: number; readonly compatibility_score: number; readonly priority_boost: number; readonly priority_disclosed: boolean; readonly reasons: ReadonlyArray<string> };
-type Flow = { readonly tag: "idle" } | { readonly tag: "loading" } | { readonly tag: "matched" } | { readonly tag: "requested"; readonly placementId: string; readonly tutorAlias: string } | { readonly tag: "accepted"; readonly placementId: string; readonly tutorAlias: string } | { readonly tag: "active"; readonly commissionEnd: string; readonly lessonId: string; readonly paid: boolean; readonly paymentMessage?: string } | { readonly tag: "error"; readonly message: string };
+type Flow = { readonly tag: "idle" } | { readonly tag: "loading" } | { readonly tag: "matched" } | { readonly tag: "requested"; readonly placementId: string; readonly tutorAlias: string; readonly rateCents: number } | { readonly tag: "accepted"; readonly placementId: string; readonly tutorAlias: string; readonly rateCents: number } | { readonly tag: "active"; readonly lessonId: string; readonly paid: boolean; readonly tutorAlias: string; readonly rateCents: number; readonly paymentMessage?: string } | { readonly tag: "error"; readonly message: string };
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8000/api/v1");
 const jsonHeaders = (persona: string) => ({ "Content-Type": "application/json", "X-Demo-User": persona });
 const tutorPersona = (alias: string) => alias === "Jun Liang" ? "tutor-jun" : alias === "Nadia P." ? "tutor-nadia" : "tutor";
+const formatSgd = (cents: number) => `S$${(cents / 100).toFixed(2)}`;
+
+function demoLessonWindow(placementId: string): { readonly start: string; readonly end: string } {
+  let hash = 2166136261;
+  for (const character of placementId) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  const millisecondsPerHour = 60 * 60 * 1000;
+  const hoursAcrossOneYear = 365 * 24;
+  const hourOffset = (hash >>> 0) % hoursAcrossOneYear;
+  const nextWholeHour = Math.ceil(Date.now() / millisecondsPerHour) * millisecondsPerHour;
+  const start = new Date(nextWholeHour + (hourOffset + 1) * millisecondsPerHour);
+  return { start: start.toISOString(), end: new Date(start.getTime() + 60 * 60 * 1000).toISOString() };
+}
 
 /** Parent match request with visible ranking reasons and a complete fictional placement demo. */
 export function MatchingWorkspace() {
@@ -52,26 +67,24 @@ export function MatchingWorkspace() {
     const response = await fetch(`${apiBase}/placements`, { method: "POST", headers: jsonHeaders("parent"), body: JSON.stringify({ tutor_profile_id: match.tutor_id, subject_id: subjectId }) });
     const body = await response.json() as { id?: string; message?: string };
     if (!response.ok || !body.id) { setFlow({ tag: "error", message: body.message ?? "Placement request failed." }); return; }
-    setFlow({ tag: "requested", placementId: body.id, tutorAlias: match.public_alias });
+    setFlow({ tag: "requested", placementId: body.id, tutorAlias: match.public_alias, rateCents: match.rate_cents });
   };
 
-  const acceptDemo = async (placementId: string, alias: string) => {
+  const acceptDemo = async (placementId: string, alias: string, rateCents: number) => {
     const response = await fetch(`${apiBase}/placements/${placementId}/accept`, { method: "POST", headers: jsonHeaders(tutorPersona(alias)) });
     if (!response.ok) { setFlow({ tag: "error", message: "The tutor could not accept this request." }); return; }
-    setFlow({ tag: "accepted", placementId, tutorAlias: alias });
+    setFlow({ tag: "accepted", placementId, tutorAlias: alias, rateCents });
   };
 
-  const completeDemoLesson = async (placementId: string, alias: string) => {
-    const lessonResponse = await fetch(`${apiBase}/placements/${placementId}/lessons`, { method: "POST", headers: jsonHeaders("parent"), body: JSON.stringify({ scheduled_at: "2026-12-05T10:30:00Z", scheduled_end_at: "2026-12-05T11:30:00Z" }) });
+  const completeDemoLesson = async (placementId: string, alias: string, rateCents: number) => {
+    const lessonWindow = demoLessonWindow(placementId);
+    const lessonResponse = await fetch(`${apiBase}/placements/${placementId}/lessons`, { method: "POST", headers: jsonHeaders("parent"), body: JSON.stringify({ scheduled_at: lessonWindow.start, scheduled_end_at: lessonWindow.end }) });
     const lesson = await lessonResponse.json() as { id?: string; message?: string };
     if (!lessonResponse.ok || !lesson.id) { setFlow({ tag: "error", message: lesson.message ?? "Lesson scheduling failed." }); return; }
     await fetch(`${apiBase}/lessons/${lesson.id}/complete`, { method: "POST", headers: jsonHeaders("parent") });
     const completed = await fetch(`${apiBase}/lessons/${lesson.id}/complete`, { method: "POST", headers: jsonHeaders(tutorPersona(alias)) });
     if (!completed.ok) { setFlow({ tag: "error", message: "Both confirmations were not recorded." }); return; }
-    const placements = await fetch(`${apiBase}/placements/me`, { headers: jsonHeaders("parent") });
-    const body = await placements.json() as { items: ReadonlyArray<{ id: string; commission_end_at: string }> };
-    const current = body.items.find((item) => item.id === placementId);
-    setFlow({ tag: "active", commissionEnd: current?.commission_end_at ?? "28 days after the first completed lesson", lessonId: lesson.id, paid: false });
+    setFlow({ tag: "active", lessonId: lesson.id, paid: false, tutorAlias: alias, rateCents });
   };
 
   const payLesson = async (lessonId: string) => {
@@ -101,9 +114,9 @@ export function MatchingWorkspace() {
       <div className="match-results" aria-live="polite"><div className="results-heading"><div><p className="eyebrow">Your shortlist</p><h2>{matches.length ? `${matches.length} eligible matches` : "Ready when you are."}</h2></div><span className="algorithm-label">matching-v1</span></div>
         {flow.tag === "error" ? <p className="form-message error-message" role="alert">{flow.message}</p> : null}
         {matches.map((match, index) => <article className="tutor-result" key={match.tutor_id}><div className="rank-number">{String(index + 1).padStart(2, "0")}</div><div className="tutor-result-main"><div className="tutor-result-title"><div><h3>{match.public_alias}</h3><p>S${match.rate_cents / 100}/hour · Fictional demo profile</p></div><div className="compatibility"><strong>{match.compatibility_score}</strong><span>compatibility</span></div></div>{match.priority_disclosed ? <p className="boost-disclosure">Tutor Plus priority: +{match.priority_boost} ranking points. Compatibility is unchanged.</p> : null}<ul>{match.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul><button className="button button-secondary" type="button" onClick={() => void requestTutor(match)} disabled={flow.tag === "requested" || flow.tag === "accepted" || flow.tag === "active"}>Request {match.public_alias}</button></div></article>)}
-        {flow.tag === "requested" ? <div className="placement-step"><span className="state-dot" /><div><strong>Placement requested</strong><p>Switch to the fictional tutor to demonstrate server-authorised acceptance.</p><button className="button button-primary" type="button" onClick={() => void acceptDemo(flow.placementId, flow.tutorAlias)}>Tutor accepts demo</button></div></div> : null}
-        {flow.tag === "accepted" ? <div className="placement-step"><span className="state-dot" /><div><strong>Tutor accepted</strong><p>The next step schedules one lesson and records both confirmations.</p><button className="button button-primary" type="button" onClick={() => void completeDemoLesson(flow.placementId, flow.tutorAlias)}>Complete demo lesson</button></div></div> : null}
-        {flow.tag === "active" ? <div className="placement-step active-step" role="status"><span className="state-dot" /><div><strong>Placement active · lesson confirmed</strong><p>25% applies only to eligible paid lessons before {new Date(flow.commissionEnd).toLocaleDateString("en-SG", { dateStyle: "medium" })}. Later lessons have 0% placement commission.</p>{flow.paid ? <p>{flow.paymentMessage}</p> : <><p>Pay for this completed lesson using the configured test/demo checkout.</p><button className="button button-primary" type="button" onClick={() => void payLesson(flow.lessonId)}>Pay lesson · test/demo mode</button></>}</div></div> : null}
+        {flow.tag === "requested" ? <div className="placement-step"><span className="state-dot" /><div><strong>Placement requested</strong><p>Switch to the fictional tutor to demonstrate server-authorised acceptance.</p><button className="button button-primary" type="button" onClick={() => void acceptDemo(flow.placementId, flow.tutorAlias, flow.rateCents)}>Tutor accepts demo</button></div></div> : null}
+        {flow.tag === "accepted" ? <div className="placement-step"><span className="state-dot" /><div><strong>Tutor accepted</strong><p>The next step schedules one lesson and records both confirmations.</p><button className="button button-primary" type="button" onClick={() => void completeDemoLesson(flow.placementId, flow.tutorAlias, flow.rateCents)}>Complete demo lesson</button></div></div> : null}
+        {flow.tag === "active" ? <div className="placement-step active-step" role="status"><span className="state-dot" /><div className="active-step-content"><strong>Placement active · lesson confirmed</strong><p>TutorMatch earns 25% on eligible paid lessons during the placement’s first 28 days. Later lessons have 0% placement commission.</p><div className="payment-receipt"><div className="receipt-heading"><div><span className="receipt-kicker">Stripe Connect</span><h3>One lesson. One transparent split.</h3></div><div className="receipt-total"><span>Lesson total</span><strong>{formatSgd(flow.rateCents)}</strong></div></div><div className="split-track" aria-hidden="true"><span className="tutor-split" /><span className="platform-split" /></div><div className="receipt-row"><div><strong>{flow.tutorAlias}</strong><span>Connected tutor account · 75%</span></div><b>{formatSgd(flow.rateCents - Math.round(flow.rateCents * 0.25))}</b></div><div className="receipt-row"><div><strong>TutorMatch</strong><span>First-month platform commission · 25%</span></div><b>{formatSgd(Math.round(flow.rateCents * 0.25))}</b></div><p className="receipt-note">The server owns the amount and destination. A signed webhook confirms payment; returning from checkout does not.</p></div>{flow.paid ? <p className="payment-confirmed">{flow.paymentMessage}</p> : <><p>Continue with the configured Stripe test checkout or deterministic no-charge demo.</p><button className="button button-primary" type="button" onClick={() => void payLesson(flow.lessonId)}>Pay lesson · test/demo mode</button></>}</div></div> : null}
       </div>
     </div></section>
   );

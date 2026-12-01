@@ -107,6 +107,7 @@ def test_generate_download_pdf_and_enforce_owner_scope(client: TestClient) -> No
         },
     )
     assert created.status_code == 201
+    assert created.json()["download_url"].startswith("/api/v1/downloads/")
     worksheet_id = created.json()["id"]
     detail = client.get(f"/api/v1/worksheets/{worksheet_id}", headers={"X-Demo-User": "parent-b"})
     assert detail.status_code == 200

@@ -9,6 +9,7 @@ type Topic = { readonly id: string; readonly code: string; readonly name: string
 type Paper = { readonly id: string; readonly year: number; readonly school_label: string; readonly exam_type: string; readonly attribution: string; readonly is_sample: boolean };
 type Catalogue = { readonly levels: ReadonlyArray<Level>; readonly subjects: ReadonlyArray<Subject>; readonly coverage: ReadonlyArray<Coverage>; readonly coverage_note: string };
 type Status = { readonly tag: "idle" } | { readonly tag: "loading" } | { readonly tag: "error"; readonly message: string } | { readonly tag: "ready"; readonly worksheetId: string; readonly downloadUrl: string };
+type PaperIndexStatus = { readonly tag: "loading" } | { readonly tag: "ready" } | { readonly tag: "error" };
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "/api/v1" : "http://localhost:8000/api/v1");
 const demoHeaders = { "Content-Type": "application/json", "X-Demo-User": "parent-b" } as const;
@@ -28,16 +29,15 @@ export function ResourceWorkspace() {
   const [topicId, setTopicId] = useState("");
   const [count, setCount] = useState(5);
   const [status, setStatus] = useState<Status>({ tag: "loading" });
+  const [paperIndexStatus, setPaperIndexStatus] = useState<PaperIndexStatus>({ tag: "loading" });
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [catalogueResponse, papersResponse] = await Promise.all([fetch(`${apiBase}/curriculum`), fetch(`${apiBase}/papers`)]);
-        if (!catalogueResponse.ok || !papersResponse.ok) throw new Error("The resource catalogue is unavailable.");
+        const catalogueResponse = await fetch(`${apiBase}/curriculum`);
+        if (!catalogueResponse.ok) throw new Error("The resource catalogue is unavailable.");
         const nextCatalogue = (await catalogueResponse.json()) as Catalogue;
-        const paperPayload = (await papersResponse.json()) as { items: ReadonlyArray<Paper> };
         setCatalogue(nextCatalogue);
-        setPapers(paperPayload.items);
         const preferredLevel = nextCatalogue.levels.find((level) => level.label === "Primary 5") ?? nextCatalogue.levels[0];
         const preferredSubject = nextCatalogue.subjects.find((subject) => subject.code === "MATH") ?? nextCatalogue.subjects[0];
         if (preferredLevel && preferredSubject) { setLevelId(preferredLevel.id); setSubjectId(preferredSubject.id); }
@@ -45,6 +45,19 @@ export function ResourceWorkspace() {
       } catch (error) { setStatus({ tag: "error", message: error instanceof Error ? error.message : safeMessage(error) }); }
     };
     void load();
+  }, []);
+
+  useEffect(() => {
+    const loadPapers = async () => {
+      try {
+        const response = await fetch(`${apiBase}/papers`);
+        if (!response.ok) { setPaperIndexStatus({ tag: "error" }); return; }
+        const payload = (await response.json()) as { items: ReadonlyArray<Paper> };
+        setPapers(payload.items);
+        setPaperIndexStatus({ tag: "ready" });
+      } catch { setPaperIndexStatus({ tag: "error" }); }
+    };
+    void loadPapers();
   }, []);
 
   useEffect(() => {
@@ -68,12 +81,16 @@ export function ResourceWorkspace() {
     setStatus({ tag: "loading" });
     try {
       const response = await fetch(`${apiBase}/worksheets`, { method: "POST", headers: demoHeaders, body: JSON.stringify({ curriculum_level_id: levelId, subject_id: subjectId, topic_ids: [topicId], difficulty: 2, question_count: count, include_answers: true, include_solutions: true }) });
-      const body = await response.json() as { id?: string; message?: string };
+      const body = await response.json() as { id?: string; download_url?: string; message?: string };
       if (!response.ok || !body.id) throw new Error(body.message ?? "Worksheet generation failed.");
-      const linkResponse = await fetch(`${apiBase}/worksheets/${body.id}/download`, { method: "POST", headers: demoHeaders });
-      const linkBody = await linkResponse.json() as { download_url?: string; message?: string };
-      if (!linkResponse.ok || !linkBody.download_url) throw new Error(linkBody.message ?? "Download preparation failed.");
-      const downloadUrl = linkBody.download_url.startsWith("http") ? linkBody.download_url : `${apiBase.replace(/\/api\/v1$/, "")}${linkBody.download_url}`;
+      let issuedUrl = body.download_url;
+      if (!issuedUrl) {
+        const linkResponse = await fetch(`${apiBase}/worksheets/${body.id}/download`, { method: "POST", headers: demoHeaders });
+        const linkBody = await linkResponse.json() as { download_url?: string; message?: string };
+        if (!linkResponse.ok || !linkBody.download_url) throw new Error(linkBody.message ?? "Download preparation failed.");
+        issuedUrl = linkBody.download_url;
+      }
+      const downloadUrl = issuedUrl.startsWith("http") ? issuedUrl : `${apiBase.replace(/\/api\/v1$/, "")}${issuedUrl}`;
       setStatus({ tag: "ready", worksheetId: body.id, downloadUrl });
     } catch (error) { setStatus({ tag: "error", message: error instanceof Error ? error.message : safeMessage(error) }); }
   }, [count, levelId, subjectId, topicId]);
@@ -99,7 +116,7 @@ export function ResourceWorkspace() {
         </div>
         <aside className="library-card">
           <p className="eyebrow">Library</p><h2>Rights first, always.</h2><p>Only original or authorised records appear here. Public availability never implies permission to redistribute.</p>
-          <div className="paper-list">{papers.map((paper) => <article className="paper-row" key={paper.id}><div><span className="paper-year">{paper.year}</span><strong>{paper.school_label}</strong><small>{paper.exam_type} · {paper.is_sample ? "Free sample" : "Plus"}</small></div><span className="rights-chip">Original</span></article>)}</div>
+          <div className="paper-list">{paperIndexStatus.tag === "loading" ? <p className="library-loading">Loading the reviewed paper index…</p> : null}{paperIndexStatus.tag === "error" ? <p className="library-loading">The paper index is temporarily unavailable. The worksheet builder still works.</p> : null}{papers.map((paper) => <article className="paper-row" key={paper.id}><div><span className="paper-year">{paper.year}</span><strong>{paper.school_label}</strong><small>{paper.exam_type} · {paper.is_sample ? "Free sample" : "Plus"}</small></div><span className="rights-chip">Original</span></article>)}</div>
           <p className="coverage-note">{catalogue?.coverage_note ?? "Loading coverage…"}</p>
         </aside>
       </div>

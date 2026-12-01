@@ -267,7 +267,16 @@ def create_worksheet(
     worksheet.object_key = object_key
     worksheet.status = "ready"
     session.commit()
-    return {"id": worksheet.id, "status": worksheet.status, "question_count": len(selected)}
+    token = create_download_token(
+        kind="worksheet", object_id=worksheet.id, user_id=principal.user_id, settings=settings
+    )
+    return {
+        "id": worksheet.id,
+        "status": worksheet.status,
+        "question_count": len(selected),
+        "download_url": f"/api/v1/downloads/{token}",
+        "expires_in_seconds": "120",
+    }
 
 
 @router.get("/worksheets/{worksheet_id}")
